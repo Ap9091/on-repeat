@@ -3,6 +3,7 @@ import { snapToZeroCrossing } from './audio/loop.js';
 import { describeExport, renderLoopWav, EXPORT_MINUTES } from './audio/export.js';
 import { createWaveform } from './ui/waveform.js';
 import { startTabRecording, RecorderError } from './audio/recorder.js';
+import { startSparkles } from './ui/sparkles.js';
 import { formatTime, formatBytes, trackTitle } from './format.js';
 
 const MIN_LOOP_SEC = 0.25;
@@ -186,6 +187,7 @@ function render() {
   $('stepPick').classList.toggle('locked', !buffer);
   ['stepTest', 'stepFade', 'stepExport'].forEach((id) => $(id).classList.toggle('locked', !selection));
   $('disc').classList.toggle('spinning', Boolean(mode));
+  $('loadedDisc').classList.toggle('spinning', Boolean(mode));
   if (!buffer) return;
 
   $('title').textContent = state.title;
@@ -266,5 +268,6 @@ document.addEventListener('keydown', (e) => {
   toggle(state.selection ? 'loop' : 'song');
 });
 
+startSparkles($('sparkles'));
 render();
 requestAnimationFrame(tick);

@@ -14,8 +14,9 @@
     <link rel="stylesheet" href="/src/styles.css" />
   </head>
   <body>
+    <canvas class="sparkles" id="sparkles" aria-hidden="true"></canvas>
     <header class="top">
-      <span class="disc" id="disc" aria-hidden="true"></span>
+      <img class="vinyl disc" id="disc" src="/vinyl.png" alt="" />
       <span class="wordmark">on repeat</span>
     </header>
 
@@ -25,7 +26,7 @@
         <h2><span class="num">1</span> Upload a song</h2>
         <label class="drop-zone" id="dropZone">
           <input type="file" id="file" accept="audio/*" hidden />
-          <span class="record" aria-hidden="true"><span class="label"></span></span>
+          <img class="vinyl record" src="/vinyl.png" alt="" />
           <span class="drop-copy">
             <strong>Drop a song here</strong>
             <span>or click to pick an MP3, WAV or M4A. It stays on your computer.</span>
@@ -48,7 +49,7 @@
           <button class="pill hot" id="recStop">Stop</button>
         </div>
         <div class="loaded" id="loaded" hidden>
-          <span class="record small" aria-hidden="true"><span class="label"></span></span>
+          <img class="vinyl record small" id="loadedDisc" src="/vinyl.png" alt="" />
           <span class="loaded-copy">
             <strong id="title">Track</strong>
             <span id="meta"></span>

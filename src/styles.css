@@ -1,20 +1,20 @@
 /*
-  VOICE   late-night studio: calm, dark, one hot colour that means "your part"
-  IDEA    a record on a deck; the waveform is the groove you pick from
-  PICTURE big waveform, selected part glows tomato red
-  COLOUR  warm black, bone white, tomato accent
+  VOICE   late night, glittering: near-black with tiny bright crystals everywhere
+  IDEA    a vinyl record on black velvet scattered with diamonds
+  PICTURE the waveform; your part glows icy teal like the record label
+  COLOUR  near-black, white sparkle, teal from the vinyl label
   LAYOUT  one column, five steps top to bottom; later steps unlock as you go
 */
 :root {
-  --bg: #121014;
-  --panel: #1a171d;
-  --line: #2a2630;
-  --ink: #f4efe9;
-  --mute: #8b8492;
-  --wave: #3d3843;
-  --accent: #ff5a36;
-  --accent-ink: #1a0b06;
-  --sel: rgba(255, 90, 54, 0.1);
+  --bg: #040406;
+  --panel: rgba(14, 14, 18, 0.72);
+  --line: rgba(255, 255, 255, 0.09);
+  --ink: #f5f7fa;
+  --mute: #8d929c;
+  --wave: #3a3d45;
+  --accent: #5fc3d3;
+  --accent-ink: #031417;
+  --sel: rgba(95, 195, 211, 0.1);
   color-scheme: dark;
 }
 
@@ -24,7 +24,7 @@
 body {
   margin: 0;
   min-height: 100vh;
-  background: radial-gradient(1000px 420px at 50% -12%, #2a1712 0%, transparent 65%), var(--bg);
+  background: var(--bg);
   color: var(--ink);
   font: 16px/1.5 'DM Sans', system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -37,18 +37,19 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
 .top, .flow { max-width: 760px; margin: 0 auto; padding-inline: 16px; }
 .top { display: flex; align-items: center; justify-content: center; gap: 12px; height: 84px; }
 .wordmark { font: 800 22px/1 Unbounded, sans-serif; letter-spacing: -0.02em; }
-.disc {
-  width: 30px; height: 30px; border-radius: 50%;
-  background: radial-gradient(circle, var(--accent) 0 22%, #0b0a0c 23% 26%, #232026 27% 100%);
-  box-shadow: inset 0 0 0 1px #3a3540;
+.sparkles { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
+.vinyl {
+  display: block; aspect-ratio: 1; object-fit: cover; border-radius: 50%;
+  clip-path: circle(48.6% at 49.6% 50%);
 }
-.disc.spinning { animation: spin 1.8s linear infinite; }
+.disc { width: 32px; height: 32px; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* Steps */
 .flow { display: grid; gap: 14px; padding-bottom: 72px; }
 .step {
   background: var(--panel); border: 1px solid var(--line); border-radius: 20px;
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
   padding: clamp(18px, 4vw, 26px);
   transition: opacity 0.25s;
 }
@@ -72,17 +73,10 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
   border: 1.5px dashed var(--line); border-radius: 16px; cursor: pointer;
   transition: border-color 0.2s, background 0.2s;
 }
-.drop-zone:hover, .drop-zone.over { border-color: var(--accent); background: #1e1a20; }
-.record {
-  flex: none; position: relative; width: 120px; aspect-ratio: 1; border-radius: 50%;
-  background: repeating-radial-gradient(circle, #19171b 0 2px, #0f0e10 2px 4px), #0f0e10;
-  box-shadow: 0 18px 40px -18px #000, inset 0 0 0 1px #2a2630;
-}
-.record.small { width: 52px; }
-.record .label {
-  position: absolute; inset: 34%; border-radius: 50%;
-  background: radial-gradient(circle, #0f0e10 0 9%, var(--accent) 10% 100%);
-}
+.drop-zone:hover, .drop-zone.over { border-color: var(--accent); background: rgba(95, 195, 211, 0.05); }
+.record { flex: none; width: 128px; box-shadow: 0 0 40px rgba(95, 195, 211, 0.12); border-radius: 50%; }
+.record.small { width: 56px; box-shadow: none; }
+.record.spinning, .disc.spinning { animation: spin 1.8s linear infinite; }
 .drop-zone:hover .record { animation: spin 3s linear infinite; }
 .drop-copy, .loaded-copy { display: grid; gap: 4px; }
 .drop-copy strong { font: 800 clamp(24px, 4.5vw, 34px)/1.1 Unbounded, sans-serif; letter-spacing: -0.02em; }
@@ -98,17 +92,17 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
   padding: 0 18px; min-height: 44px; color: var(--mute);
 }
 .ghost:hover { color: var(--ink); border-color: var(--mute); }
-.error { color: #ff8a70; font-weight: 500; margin: 14px 0 0; }
+.error { color: #ff9b8a; font-weight: 500; margin: 14px 0 0; }
 
 /* Record from a tab */
 .record-option { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: 14px; margin-top: 16px; }
 .or { color: var(--mute); font-size: 14px; }
-.rec-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--accent); flex: none; }
+.rec-dot { width: 12px; height: 12px; border-radius: 50%; background: #ff4d4d; flex: none; box-shadow: 0 0 10px #ff4d4d; }
 .rec-dot.live { width: 16px; height: 16px; animation: pulse 1.2s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: 0.3; transform: scale(0.8); } }
 .recording {
   display: flex; align-items: center; gap: 16px; padding: 20px;
-  border: 1.5px solid var(--accent); border-radius: 16px; background: rgba(255, 90, 54, 0.06);
+  border: 1.5px solid var(--accent); border-radius: 16px; background: rgba(95, 195, 211, 0.06);
 }
 .recording { flex-wrap: wrap; }
 .rec-copy { display: grid; gap: 2px; flex: 1 1 180px; }
@@ -116,12 +110,12 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
 .rec-copy span { color: var(--mute); font-size: 14px; }
 
 /* 2. Pick */
-.wave-wrap { position: relative; background: #141216; border-radius: 14px; padding: 14px 14px 4px; margin-bottom: 14px; }
+.wave-wrap { position: relative; background: rgba(0, 0, 0, 0.55); border-radius: 14px; padding: 14px 14px 4px; margin-bottom: 14px; }
 #wave { display: block; width: 100%; height: clamp(150px, 26vh, 220px); touch-action: none; cursor: crosshair; }
 .hint {
   position: absolute; left: 50%; top: 44%; transform: translate(-50%, -50%);
   margin: 0; padding: 8px 14px; border-radius: 999px; pointer-events: none;
-  background: rgba(18, 16, 20, 0.88); font-size: 14px; text-align: center; width: max-content; max-width: 88%;
+  background: rgba(4, 4, 6, 0.9); font-size: 14px; text-align: center; width: max-content; max-width: 88%;
 }
 .points { display: grid; grid-template-columns: auto auto 1fr; gap: 16px 28px; margin-top: 20px; align-items: end; }
 .nudge { display: flex; align-items: center; gap: 8px; }
@@ -145,7 +139,7 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
 .pill:hover:not(:disabled) { border-color: var(--mute); }
 .pill.hot { min-height: 56px; padding: 0 28px 0 22px; font-size: 17px; background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .pill.hot:hover:not(:disabled) { filter: brightness(1.08); }
-.pill.active { box-shadow: 0 0 0 4px rgba(255, 90, 54, 0.25); }
+.pill.active { box-shadow: 0 0 0 4px rgba(95, 195, 211, 0.25), 0 0 24px rgba(95, 195, 211, 0.35); }
 .clock { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 20px; }
 .kbd { margin-left: auto; }
 
@@ -172,7 +166,7 @@ input[type='range'] { width: 100%; accent-color: var(--accent); height: 28px; }
 
 @media (max-width: 600px) {
   .drop-zone { flex-direction: column; text-align: center; }
-  .record { width: 96px; }
+  .record { width: 104px; }
   .loaded .ghost { padding: 0 14px; }
   .points { grid-template-columns: 1fr 1fr; }
   .length { grid-column: 1 / -1; justify-self: start; text-align: left; }
@@ -182,5 +176,5 @@ input[type='range'] { width: 100%; accent-color: var(--accent); height: 28px; }
   .record-option { grid-template-columns: 1fr; justify-items: center; text-align: center; gap: 10px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .disc.spinning, .drop-zone:hover .record, .rec-dot.live { animation: none; }
+  .disc.spinning, .record.spinning, .drop-zone:hover .record, .rec-dot.live { animation: none; }
 }
