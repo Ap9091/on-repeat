@@ -149,21 +149,22 @@ function render() {
   const { buffer, selection, fadeMs, busy, minutes } = state;
   const mode = player.mode();
 
-  $('drop').hidden = Boolean(buffer);
-  $('deck').hidden = !buffer;
-  $('swap').hidden = !buffer;
+  $('dropZone').hidden = Boolean(buffer);
+  $('loaded').hidden = !buffer;
+  $('stepPick').classList.toggle('locked', !buffer);
+  ['stepTest', 'stepFade', 'stepExport'].forEach((id) => $(id).classList.toggle('locked', !selection));
   $('disc').classList.toggle('spinning', Boolean(mode));
   if (!buffer) return;
 
   $('title').textContent = state.title;
   $('title').title = state.title;
-  $('meta').textContent = `${formatTime(buffer.duration).replace(/\.\d+$/, '')} · ${buffer.numberOfChannels === 1 ? 'mono' : 'stereo'} · ${Math.round(buffer.sampleRate / 100) / 10} kHz`;
+  $('meta').textContent = `Full song: ${formatTime(buffer.duration).replace(/\.\d+$/, '')}`;
   $('hint').hidden = Boolean(selection);
 
   $('playSong').classList.toggle('active', mode === 'song');
   $('playSong').querySelector('span').textContent = mode === 'song' ? 'Stop' : 'Play song';
   $('playLoop').classList.toggle('active', mode === 'loop');
-  $('playLoop').querySelector('span').textContent = mode === 'loop' ? 'Stop loop' : 'Loop it';
+  $('playLoop').querySelector('span').textContent = mode === 'loop' ? 'Stop' : 'Play on repeat';
   $('playLoop').disabled = !selection;
 
   $('startTime').textContent = selection ? formatTime(selection.start) : '–';

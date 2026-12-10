@@ -15,102 +15,106 @@
   </head>
   <body>
     <header class="top">
-      <div class="brand">
-        <span class="disc" id="disc" aria-hidden="true"></span>
-        <span class="wordmark">on repeat</span>
-      </div>
-      <button class="ghost" id="swap" hidden>Change song</button>
+      <span class="disc" id="disc" aria-hidden="true"></span>
+      <span class="wordmark">on repeat</span>
     </header>
 
-    <main>
-      <!-- Empty state -->
-      <section class="drop" id="drop">
+    <main class="flow">
+      <!-- 1. Upload -->
+      <section class="step" id="stepUpload">
+        <h2><span class="num">1</span> Upload a song</h2>
         <label class="drop-zone" id="dropZone">
           <input type="file" id="file" accept="audio/*" hidden />
           <span class="record" aria-hidden="true"><span class="label"></span></span>
           <span class="drop-copy">
-            <strong>Drop a song</strong>
-            <span>or click to pick an MP3, WAV or M4A from your computer</span>
+            <strong>Drop a song here</strong>
+            <span>or click to pick an MP3, WAV or M4A. It stays on your computer.</span>
           </span>
         </label>
-        <p class="drop-note">Everything stays on your device. Nothing gets uploaded.</p>
+        <div class="loaded" id="loaded" hidden>
+          <span class="record small" aria-hidden="true"><span class="label"></span></span>
+          <span class="loaded-copy">
+            <strong id="title">Track</strong>
+            <span id="meta"></span>
+          </span>
+          <button class="ghost" id="swap">Change song</button>
+        </div>
         <p class="error" id="error" role="alert" hidden></p>
       </section>
 
-      <!-- Editor -->
-      <section class="deck" id="deck" hidden>
-        <div class="track">
-          <h1 id="title">Track</h1>
-          <span class="meta" id="meta"></span>
-        </div>
-
+      <!-- 2. Pick -->
+      <section class="step locked" id="stepPick">
+        <h2><span class="num">2</span> Pick your part</h2>
         <div class="wave-wrap">
           <canvas id="wave" aria-label="Song waveform. Drag to pick the part you want to loop."></canvas>
           <p class="hint" id="hint">Drag across the waveform to pick your part</p>
         </div>
-
-        <div class="transport">
-          <button class="play" id="playSong" aria-label="Play song">
+        <div class="row">
+          <button class="pill" id="playSong">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z" /></svg>
             <span>Play song</span>
           </button>
-          <button class="play hot" id="playLoop" disabled>
+          <span class="muted">Click the waveform to jump anywhere</span>
+        </div>
+        <div class="points">
+          <div class="point">
+            <span class="cap">Start</span>
+            <div class="nudge">
+              <button data-nudge="start" data-by="-0.1" aria-label="Start earlier">−</button>
+              <span class="time" id="startTime">–</span>
+              <button data-nudge="start" data-by="0.1" aria-label="Start later">+</button>
+            </div>
+          </div>
+          <div class="point">
+            <span class="cap">End</span>
+            <div class="nudge">
+              <button data-nudge="end" data-by="-0.1" aria-label="End earlier">−</button>
+              <span class="time" id="endTime">–</span>
+              <button data-nudge="end" data-by="0.1" aria-label="End later">+</button>
+            </div>
+          </div>
+          <div class="point length">
+            <span class="cap">Your part is</span>
+            <span class="time big" id="lenTime">–</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Test -->
+      <section class="step locked" id="stepTest">
+        <h2><span class="num">3</span> Test it</h2>
+        <div class="row">
+          <button class="pill hot" id="playLoop" disabled>
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M17 2l4 4-4 4M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v1a4 4 0 0 1-4 4H3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
             </svg>
-            <span>Loop it</span>
+            <span>Play on repeat</span>
           </button>
           <span class="clock" id="clock">0:00.00</span>
-          <span class="kbd">Space to play or stop</span>
+          <span class="muted kbd">Space to play or stop</span>
         </div>
+      </section>
 
-        <div class="panels">
-          <div class="panel" id="pickPanel">
-            <h2>Your part</h2>
-            <div class="points">
-              <div class="point">
-                <span class="cap">Start</span>
-                <span class="time" id="startTime">–</span>
-                <div class="nudge">
-                  <button data-nudge="start" data-by="-0.1" aria-label="Start earlier">−</button>
-                  <button data-nudge="start" data-by="0.1" aria-label="Start later">+</button>
-                </div>
-              </div>
-              <div class="point">
-                <span class="cap">End</span>
-                <span class="time" id="endTime">–</span>
-                <div class="nudge">
-                  <button data-nudge="end" data-by="-0.1" aria-label="End earlier">−</button>
-                  <button data-nudge="end" data-by="0.1" aria-label="End later">+</button>
-                </div>
-              </div>
-              <div class="point">
-                <span class="cap">Length</span>
-                <span class="time" id="lenTime">–</span>
-              </div>
-            </div>
-          </div>
+      <!-- 4. Transition -->
+      <section class="step locked" id="stepFade">
+        <h2><span class="num">4</span> Smooth the transition</h2>
+        <label class="slider">
+          <span class="cap">Blend between loops <b id="fadeOut">250 ms</b></span>
+          <input type="range" id="fade" min="20" max="1500" step="10" value="250" />
+          <span class="scale"><span>Quick cut</span><span>Long blend</span></span>
+        </label>
+        <label class="check">
+          <input type="checkbox" id="snap" checked />
+          <span>Snap cuts to quiet points (stops clicks)</span>
+        </label>
+      </section>
 
-          <div class="panel">
-            <h2>Transition</h2>
-            <label class="slider">
-              <span class="cap">Blend <b id="fadeOut">250 ms</b></span>
-              <input type="range" id="fade" min="20" max="1500" step="10" value="250" />
-              <span class="scale"><span>Tight</span><span>Smooth</span></span>
-            </label>
-            <label class="check">
-              <input type="checkbox" id="snap" checked />
-              <span>Snap cuts to quiet points</span>
-            </label>
-          </div>
-
-          <div class="panel">
-            <h2>How long?</h2>
-            <div class="chips" id="chips" role="radiogroup" aria-label="Loop length"></div>
-            <p class="summary" id="summary">Pick a part first</p>
-            <button class="export" id="export" disabled>Download loop</button>
-          </div>
-        </div>
+      <!-- 5. Download -->
+      <section class="step locked" id="stepExport">
+        <h2><span class="num">5</span> How long, then download</h2>
+        <div class="chips" id="chips" role="radiogroup" aria-label="Loop length"></div>
+        <p class="summary" id="summary">Pick a part first</p>
+        <button class="export" id="export" disabled>Download loop</button>
       </section>
     </main>
 
