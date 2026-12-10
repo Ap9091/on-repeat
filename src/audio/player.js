@@ -59,7 +59,7 @@ export function createPlayer() {
     session = { mode: 'song', startedAt: ctx.currentTime, offset: from };
   }
 
-  async function playLoop(buffer, selection, fadeSec) {
+  async function playLoop(buffer, selection, fadeSec, style = 'smooth') {
     stop();
     const ac = context();
     await ac.resume();
@@ -67,7 +67,7 @@ export function createPlayer() {
     const startS = Math.round(selection.start * rate);
     const endS = Math.round(selection.end * rate);
     const channels = Array.from({ length: buffer.numberOfChannels }, (_, c) => buffer.getChannelData(c));
-    const { cycle, length } = buildLoopCycle(channels, startS, endS, fadeSec * rate);
+    const { cycle, length } = buildLoopCycle(channels, startS, endS, fadeSec * rate, { style, sampleRate: rate });
 
     const loopBuffer = ac.createBuffer(cycle.length, length, rate);
     cycle.forEach((data, c) => loopBuffer.copyToChannel(data, c));

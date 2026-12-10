@@ -1,43 +1,72 @@
 import { createPlayer } from './audio/player.js';
 import { snapToZeroCrossing } from './audio/loop.js';
-import { describeExport, renderLoopWav, EXPORT_MINUTES } from './audio/export.js';
-import { createWaveform } from './ui/waveform.js';
+import { renderLoopWav } from './audio/export.js';
+import { estimateBpm } from './audio/bpm.js';
+import { detectBeatGrid } from './audio/beatgrid.js';
+import { autoLoopEnd } from './audio/loopfinder.js';
 import { startTabRecording, RecorderError } from './audio/recorder.js';
+import { snapSelection, nudgeStep } from './selection.js';
+import { createWaveform } from './ui/waveform.js';
 import { startSparkles } from './ui/sparkles.js';
-import { createSpectrum, drawSeam } from './ui/scopes.js';
-import { estimateBpm, beatsIn } from './audio/bpm.js';
-import { formatTime, formatBytes, trackTitle } from './format.js';
+import { createSpectrum } from './ui/scopes.js';
+import { renderView } from './ui/view.js';
+import { formatTime, trackTitle } from './format.js';
 
-const MIN_LOOP_SEC = 0.25;
+const MIN_GRID_CONFIDENCE = 0.3;
+const DEFAULT_PICK_SEC = 4;
+const BEATS_PER_BAR = 4;
 const $ = (id) => document.getElementById(id);
 
 let state = {
   buffer: null,
+  mono: null,
   title: '',
   selection: null,
   fadeMs: 250,
-  snap: true,
+  snapMode: 'bar',
+  style: 'dj',
   minutes: 5,
   busy: false,
   recording: null, // { stop, startedAt } while recording a tab
   bpm: null,
-};
-const setState = (patch) => {
-  state = { ...state, ...patch };
-  render();
+  grid: null,
+  auto: null, // { score, shiftMs } after an auto-find
 };
 
 const player = createPlayer();
+const spectrum = createSpectrum($('spectrum'), () => player.analyser());
+
+/** The beat grid, if we trust it enough to snap to. */
+const usableGrid = () => (state.grid && state.grid.confidence >= MIN_GRID_CONFIDENCE ? state.grid : null);
+const snapOptions = () => ({ mode: state.snapMode, grid: usableGrid(), duration: state.buffer?.duration ?? 0 });
+
 const wave = createWaveform($('wave'), {
   onSelect: (sel) => applySelection(sel),
   onSeek: (t) => playSong(t),
+  snap: (sel) => snapSelection(sel, snapOptions()),
 });
+
+function render() {
+  renderView(state, { mode: player.mode(), grid: usableGrid() });
+  if (state.buffer) wave.setOverlay({ grid: usableGrid(), blendSec: state.selection ? state.fadeMs / 1000 : 0 });
+}
+
+function setState(patch) {
+  state = { ...state, ...patch };
+  render();
+}
 
 /* ---------- Loading ---------- */
 
 function showError(message) {
   $('error').textContent = message;
   $('error').hidden = !message;
+}
+
+function mixToMono(buffer) {
+  if (buffer.numberOfChannels === 1) return buffer.getChannelData(0);
+  const channels = Array.from({ length: buffer.numberOfChannels }, (_, c) => buffer.getChannelData(c));
+  return Float32Array.from({ length: buffer.length }, (_, i) => channels.reduce((sum, ch) => sum + ch[i], 0) / channels.length);
 }
 
 async function loadFile(file) {
@@ -50,11 +79,13 @@ async function loadFile(file) {
   player.stop();
   try {
     const buffer = await player.decode(await file.arrayBuffer());
+    const mono = mixToMono(buffer);
+    const bpm = estimateBpm(mono, buffer.sampleRate);
+    const grid = detectBeatGrid(mono, buffer.sampleRate, bpm);
     wave.setBuffer(buffer);
-    const bpm = estimateBpm(buffer.getChannelData(0), buffer.sampleRate);
-    setState({ buffer, bpm, title: trackTitle(file.name), selection: null });
+    setState({ buffer, mono, bpm, grid, title: trackTitle(file.name), selection: null, auto: null });
   } catch (error) {
-    console.error('Could not decode audio', error);
+    console.error('Could not load audio', error);
     showError('Couldn’t read that song. Your browser may not support this format, so try an MP3.');
   }
 }
@@ -85,25 +116,49 @@ async function startRecording() {
 
 /* ---------- Selection ---------- */
 
-function snapTime(t) {
-  const { buffer } = state;
-  const rate = buffer.sampleRate;
-  return snapToZeroCrossing(buffer.getChannelData(0), Math.round(t * rate)) / rate;
+function zeroSnap(t) {
+  const rate = state.buffer.sampleRate;
+  return snapToZeroCrossing(state.mono, Math.round(t * rate)) / rate;
 }
 
 function applySelection(sel) {
-  const { buffer, snap } = state;
-  const start = Math.max(0, Math.min(sel.start, buffer.duration - MIN_LOOP_SEC));
-  const end = Math.min(buffer.duration, Math.max(sel.end, start + MIN_LOOP_SEC));
-  const next = snap ? { start: snapTime(start), end: snapTime(end) } : { start, end };
+  const snapped = snapSelection(sel, snapOptions());
+  const free = state.snapMode === 'off' || !usableGrid();
+  const next = free ? { start: zeroSnap(snapped.start), end: zeroSnap(snapped.end) } : snapped;
   wave.setSelection(next);
-  setState({ selection: next });
+  setState({ selection: next, auto: null });
   if (player.mode() === 'loop') playLoop();
 }
 
-function nudge(edge, by) {
+function nudge(edge, direction) {
   if (!state.selection) return;
-  applySelection({ ...state.selection, [edge]: state.selection[edge] + by });
+  const step = nudgeStep(state.snapMode, usableGrid());
+  applySelection({ ...state.selection, [edge]: state.selection[edge] + direction * step });
+}
+
+/** Keyboard I / O: set the start or end at the playhead. */
+function setEdgeAtPlayhead(edge) {
+  const pos = player.position();
+  if (pos == null || !state.buffer) return;
+  const grid = usableGrid();
+  const span = grid ? grid.period * BEATS_PER_BAR * 2 : DEFAULT_PICK_SEC;
+  const sel = state.selection ?? (edge === 'start' ? { start: pos, end: pos + span } : { start: pos - span, end: pos });
+  if (edge === 'start') applySelection({ start: pos, end: Math.max(sel.end, pos + span / 2) });
+  else applySelection({ start: Math.min(sel.start, pos - span / 2), end: pos });
+}
+
+function autoFind() {
+  const { buffer, mono, selection } = state;
+  if (!buffer || !selection) return;
+  const rate = buffer.sampleRate;
+  const result = autoLoopEnd(mono, rate, Math.round(selection.start * rate), Math.round(selection.end * rate), usableGrid());
+  const next = { start: selection.start, end: result.end / rate };
+  wave.setSelection(next);
+  setState({ selection: next, auto: { score: result.score, shiftMs: result.shiftSec * 1000 } });
+  const button = $('autoFind');
+  button.classList.remove('flash');
+  requestAnimationFrame(() => button.classList.add('flash'));
+  if (player.mode() === 'loop') playLoop();
 }
 
 /* ---------- Playback ---------- */
@@ -116,7 +171,7 @@ async function playSong(from = 0) {
 
 async function playLoop() {
   if (!state.buffer || !state.selection) return;
-  await player.playLoop(state.buffer, state.selection, state.fadeMs / 1000);
+  await player.playLoop(state.buffer, state.selection, state.fadeMs / 1000, state.style);
   render();
 }
 
@@ -155,13 +210,13 @@ function downloadBlob(blob, name) {
 }
 
 function exportLoop() {
-  const { buffer, selection, fadeMs, minutes, title } = state;
+  const { buffer, selection, fadeMs, minutes, title, style } = state;
   if (!buffer || !selection || state.busy) return;
   setState({ busy: true });
   // Let the button repaint before the heavy render blocks the thread.
   setTimeout(() => {
     try {
-      const blob = renderLoopWav(buffer, selection, fadeMs / 1000, minutes);
+      const blob = renderLoopWav(buffer, selection, fadeMs / 1000, minutes, style);
       downloadBlob(blob, `${title} (loop ${minutes} min).wav`);
     } catch (error) {
       console.error('Export failed', error);
@@ -172,78 +227,13 @@ function exportLoop() {
   }, 30);
 }
 
-/* ---------- Render ---------- */
-
-const spectrum = createSpectrum($('spectrum'), () => player.analyser());
-
-function techLine(buffer) {
-  const khz = Math.round(buffer.sampleRate / 100) / 10;
-  const ch = buffer.numberOfChannels === 1 ? 'MONO' : 'STEREO';
-  return `${khz} kHz · ${ch} · ${buffer.length.toLocaleString()} SMP`;
-}
-
-function renderChips() {
-  $('chips').innerHTML = EXPORT_MINUTES.map(
-    (m) => `<button role="radio" aria-checked="${m === state.minutes}" data-min="${m}">${m} min</button>`,
-  ).join('');
-}
-
-function render() {
-  const { buffer, selection, fadeMs, busy, minutes } = state;
-  const mode = player.mode();
-
-  const { recording } = state;
-  $('dropZone').hidden = Boolean(buffer || recording);
-  $('recordOption').hidden = Boolean(buffer || recording);
-  $('recording').hidden = !recording;
-  $('loaded').hidden = !buffer || Boolean(recording);
-  $('stepPick').classList.toggle('locked', !buffer);
-  ['stepTest', 'stepFade', 'stepExport'].forEach((id) => $(id).classList.toggle('locked', !selection));
-  $('disc').classList.toggle('spinning', Boolean(mode));
-  $('loadedDisc').classList.toggle('spinning', Boolean(mode));
-  $('led').classList.toggle('on', Boolean(mode || recording));
-  $('engine').textContent = recording ? 'REC' : mode === 'loop' ? 'LOOPING' : mode === 'song' ? 'PLAYING' : buffer ? 'ENGINE READY' : 'ENGINE IDLE';
-  $('techSong').textContent = buffer ? techLine(buffer) : 'NO SIGNAL';
-  if (!buffer) return;
-
-  $('title').textContent = state.title;
-  $('title').title = state.title;
-  $('meta').textContent = `FULL SONG ${formatTime(buffer.duration)}`;
-  $('bpm').textContent = state.bpm ? `${state.bpm.toFixed(1)} BPM` : '— BPM';
-  $('hint').hidden = Boolean(selection);
-
-  $('playSong').classList.toggle('active', mode === 'song');
-  $('playSong').querySelector('span').textContent = mode === 'song' ? 'Stop' : 'Play song';
-  $('playLoop').classList.toggle('active', mode === 'loop');
-  $('playLoop').querySelector('span').textContent = mode === 'loop' ? 'Stop' : 'Play on repeat';
-  $('playLoop').disabled = !selection;
-
-  $('startTime').textContent = selection ? formatTime(selection.start) : '–';
-  $('endTime').textContent = selection ? formatTime(selection.end) : '–';
-  $('lenTime').textContent = selection ? formatTime(selection.end - selection.start) : '–';
-  const beats = selection && beatsIn(selection.end - selection.start, state.bpm);
-  $('beats').textContent = beats ? `${beats.toFixed(1)} BEATS · ${(beats / 4).toFixed(2)} BARS` : '';
-  document.querySelectorAll('[data-nudge]').forEach((b) => (b.disabled = !selection));
-
-  $('fadeOut').textContent = `${fadeMs} ms`;
-  drawSeam($('seam'), fadeMs);
-  renderChips();
-
-  const info = selection && describeExport(buffer, selection, fadeMs / 1000, minutes);
-  $('summary').textContent = info
-    ? `≈ ${info.plays.toLocaleString()} PLAYS · ${formatBytes(info.bytes)} · ${Math.round(buffer.sampleRate / 100) / 10} kHz`
-    : 'PICK A PART FIRST';
-  $('export').disabled = !selection || busy;
-  $('export').textContent = busy ? 'Making your loop…' : 'Download loop';
-}
-
 /* ---------- Events ---------- */
 
 $('file').addEventListener('change', (e) => loadFile(e.target.files[0]));
 $('swap').addEventListener('click', () => {
   player.stop();
   wave.setBuffer(null);
-  setState({ buffer: null, selection: null });
+  setState({ buffer: null, mono: null, selection: null, grid: null, bpm: null, auto: null });
 });
 $('recordBtn').addEventListener('click', startRecording);
 $('recStop').addEventListener('click', () => state.recording?.stop());
@@ -269,23 +259,39 @@ document.addEventListener('drop', (e) => {
 
 $('playSong').addEventListener('click', () => toggle('song'));
 $('playLoop').addEventListener('click', () => toggle('loop'));
+$('autoFind').addEventListener('click', autoFind);
 $('export').addEventListener('click', exportLoop);
 
 document.addEventListener('click', (e) => {
-  const n = e.target.closest('[data-nudge]');
-  if (n) nudge(n.dataset.nudge, Number(n.dataset.by));
-  const chip = e.target.closest('[data-min]');
-  if (chip) setState({ minutes: Number(chip.dataset.min) });
+  const target = e.target.closest('[data-nudge], [data-min], [data-snap], [data-style]');
+  if (!target || target.disabled) return;
+  const { nudge: edge, by, min, snap, style } = target.dataset;
+  if (edge) nudge(edge, Math.sign(Number(by)));
+  if (min) setState({ minutes: Number(min) });
+  if (snap) {
+    setState({ snapMode: snap });
+    if (state.selection) applySelection(state.selection);
+  }
+  if (style) {
+    setState({ style });
+    if (player.mode() === 'loop') playLoop();
+  }
 });
 
 $('fade').addEventListener('input', (e) => setState({ fadeMs: Number(e.target.value) }));
 $('fade').addEventListener('change', () => player.mode() === 'loop' && playLoop());
-$('snap').addEventListener('change', (e) => setState({ snap: e.target.checked }));
 
+const KEYS = {
+  Space: () => toggle(state.selection ? 'loop' : 'song'),
+  KeyI: () => setEdgeAtPlayhead('start'),
+  KeyO: () => setEdgeAtPlayhead('end'),
+  KeyA: autoFind,
+};
 document.addEventListener('keydown', (e) => {
-  if (e.code !== 'Space' || !state.buffer || e.target.matches('input, button')) return;
+  const action = KEYS[e.code];
+  if (!action || !state.buffer || e.metaKey || e.ctrlKey || e.target.matches('input, button')) return;
   e.preventDefault();
-  toggle(state.selection ? 'loop' : 'song');
+  action();
 });
 
 startSparkles($('sparkles'));

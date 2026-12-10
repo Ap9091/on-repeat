@@ -60,13 +60,13 @@ describe('export', () => {
   };
 
   test('describeExport estimates size and plays', () => {
-    const info = describeExport(fakeBuffer(10), { start: 1, end: 3 }, 0.1, 1);
+    const info = describeExport(fakeBuffer(10), { start: 1, end: 3 }, 1);
     expect(info.bytes).toBe(44 + 60 * 1000 * 2);
-    expect(info.plays).toBe(31); // 60s / 1.9s cycle
+    expect(info.plays).toBe(30); // 60 s / 2 s loop
   });
 
   test('renderLoopWav returns a WAV blob of the right size', () => {
-    const blob = renderLoopWav(fakeBuffer(10), { start: 1, end: 3 }, 0.1, 1);
+    const blob = renderLoopWav(fakeBuffer(10), { start: 1, end: 3 }, 0.1, 1, 'dj');
     expect(blob.type).toBe('audio/wav');
     expect(blob.size).toBe(44 + 60 * 1000 * 2);
   });

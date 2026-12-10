@@ -20,6 +20,9 @@
   --accent: #9ddcff;
   --accent-ink: #00131d;
   --sel: rgba(157, 220, 255, 0.08);
+  --grid-beat: rgba(190, 225, 255, 0.07);
+  --grid-bar: rgba(190, 225, 255, 0.26);
+  --blend: rgba(157, 220, 255, 0.16);
   --radius: 6px;
   color-scheme: dark;
 }
@@ -154,6 +157,34 @@ button:disabled { opacity: 0.35; cursor: not-allowed; }
 .pill.active { box-shadow: 0 0 0 1px var(--accent), 0 0 28px rgba(157, 220, 255, 0.45); }
 .kbd { margin-left: auto; font-size: 10px; letter-spacing: 0.1em; }
 
+/* Segmented switches (snap, style) */
+.seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: var(--radius); overflow: hidden; }
+.seg button {
+  min-height: 34px; padding: 0 12px; border: 0; background: transparent; color: var(--mute);
+  font: 500 11px/1 'JetBrains Mono', monospace; letter-spacing: 0.06em;
+}
+.seg button + button { border-left: 1px solid var(--line-strong); }
+.seg button:hover { color: var(--ink); }
+.seg button[aria-checked='true'] { background: var(--ice); color: var(--accent-ink); font-weight: 700; }
+
+.tools { align-items: flex-end; }
+.pill.ice { border-color: rgba(157, 220, 255, 0.45); color: var(--ice); }
+.pill.ice svg { fill: none; }
+.pill.ice:hover:not(:disabled) { background: rgba(157, 220, 255, 0.08); box-shadow: 0 0 18px rgba(157, 220, 255, 0.25); }
+.pill.flash { animation: found 0.9s ease-out; }
+@keyframes found { 0% { box-shadow: 0 0 0 0 rgba(157, 220, 255, 0.8); } 100% { box-shadow: 0 0 0 14px rgba(157, 220, 255, 0); } }
+
+.match { flex: 1 1 180px; min-width: 160px; }
+.meter { display: block; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.06); overflow: hidden; margin: 2px 0 6px; }
+.meter-fill {
+  display: block; height: 100%; width: 0; border-radius: 3px;
+  background: linear-gradient(90deg, #2d6f93, var(--ice));
+  box-shadow: 0 0 10px rgba(157, 220, 255, 0.6); transition: width 0.35s ease;
+}
+.meter-fill.low { background: linear-gradient(90deg, #5a3a44, #c98a9a); box-shadow: none; }
+.note { color: var(--mute); font-size: 13px; margin: 10px 0 0; line-height: 1.45; }
+.controls { display: grid; gap: 14px; }
+
 /* 03 / 04 Scopes */
 .scope { position: relative; height: 120px; border: 1px solid var(--line); border-radius: var(--radius); background: rgba(0, 0, 0, 0.6); }
 .scope.small { height: 110px; }
@@ -189,6 +220,7 @@ input[type='range'] { width: 100%; accent-color: var(--accent); height: 26px; }
   .length { margin-left: 0; text-align: left; width: 100%; }
   .time.big { text-align: left; }
   .kbd { display: none; }
+  .match { flex-basis: 100%; }
   #recStop { width: 100%; justify-content: center; }
 }
 @media (prefers-reduced-motion: reduce) {

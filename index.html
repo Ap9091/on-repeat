@@ -75,17 +75,39 @@
       <section class="step locked" id="stepPick">
         <div class="head">
           <h2><span class="num">02</span> Select your part</h2>
-          <span class="readout mono"><span id="bpm">— BPM</span></span>
+          <span class="readout mono"><b id="bpm">— BPM</b> · <span id="gridLock">NO GRID</span></span>
         </div>
         <div class="wave-wrap">
           <canvas id="wave" aria-label="Song waveform. Drag to pick the part you want to loop."></canvas>
           <p class="hint" id="hint">Drag across the waveform to pick your part</p>
         </div>
-        <div class="bar">
+        <div class="bar tools">
           <button class="pill" id="playSong">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z" /></svg>
             <span>Play song</span>
           </button>
+          <div class="field">
+            <span class="cap mono">SNAP</span>
+            <div class="seg" id="snapSeg" role="radiogroup" aria-label="Snap to the beat grid">
+              <button role="radio" data-snap="off">FREE</button>
+              <button role="radio" data-snap="beat">BEAT</button>
+              <button role="radio" data-snap="bar">BAR</button>
+            </div>
+          </div>
+          <button class="pill ice" id="autoFind" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="6.5" fill="none" stroke="currentColor" stroke-width="2" />
+              <path d="M12 2v5M12 17v5M2 12h5M17 12h5" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+            </svg>
+            <span>Auto-find loop point</span>
+          </button>
+          <div class="field match">
+            <span class="cap mono">SEAM MATCH <b id="match">—</b></span>
+            <span class="meter" aria-hidden="true"><span class="meter-fill" id="matchFill"></span></span>
+            <span class="sub mono" id="matchNote"></span>
+          </div>
+        </div>
+        <div class="bar">
           <div class="field">
             <span class="cap mono">IN</span>
             <div class="nudge">
@@ -124,7 +146,7 @@
             </svg>
             <span>Play on repeat</span>
           </button>
-          <span class="muted kbd mono">SPACE · PLAY / STOP</span>
+          <span class="muted kbd mono">SPACE PLAY · I / O SET IN / OUT · A AUTO-FIND</span>
         </div>
       </section>
 
@@ -132,20 +154,24 @@
       <section class="step locked" id="stepFade">
         <div class="head">
           <h2><span class="num">04</span> Transition</h2>
-          <span class="readout mono">EQUAL-POWER CROSSFADE</span>
+          <span class="readout mono" id="lawReadout">ADAPTIVE CROSSFADE</span>
         </div>
         <div class="split">
           <div class="scope small"><canvas id="seam" aria-label="Crossfade curve"></canvas></div>
           <div class="controls">
+            <div class="field">
+              <span class="cap mono">STYLE</span>
+              <div class="seg" id="styleSeg" role="radiogroup" aria-label="Transition style">
+                <button role="radio" data-style="smooth">SMOOTH</button>
+                <button role="radio" data-style="dj">DJ BASS SWAP</button>
+              </div>
+            </div>
             <label class="slider">
               <span class="cap mono">BLEND <b id="fadeOut">250 ms</b></span>
               <input type="range" id="fade" min="20" max="1500" step="10" value="250" />
               <span class="scale mono"><span>CUT</span><span>LONG BLEND</span></span>
             </label>
-            <label class="check">
-              <input type="checkbox" id="snap" checked />
-              <span>Snap cuts to zero crossings (no clicks)</span>
-            </label>
+            <p class="note" id="styleNote"></p>
           </div>
         </div>
       </section>

@@ -6,10 +6,20 @@ Everything runs in your browser. Songs are never uploaded anywhere.
 
 ## How it works
 
-1. **Drop a song, or record one.** Use an MP3, WAV or M4A from your computer, or hit **Record from a tab**: play the song in another tab, pick that tab in the share window, turn on "Also share tab audio", then stop when you've got the part you want. Only the sound is kept. Recording needs Chrome or Edge on a computer.
-2. **Pick your part.** Drag across the waveform, then drag the handles or use − / + to fine-tune. Click anywhere on the waveform to play from that spot.
-3. **Smooth the seam.** The end of your part crossfades into its start (equal-power blend), so there's no click or silence between plays. "Snap cuts to quiet points" moves each cut to the nearest zero crossing.
-4. **Pick a length and download.** Choose from 1 to 20 minutes and get a WAV of your part on repeat, with a short fade-out at the end.
+1. **Source.** Drop an MP3, WAV or M4A, or hit **Record from a tab**: play the song in another tab, pick that tab in the share window, turn on "Also share tab audio", and stop when you have the part. Only the sound is kept (Chrome or Edge on a computer).
+2. **Select your part.** Drag across the waveform. The app detects the tempo and draws a beat grid with bar numbers. **SNAP** to `BAR`, `BEAT` or `FREE`, and − / + moves an edge by one bar, one beat or 50 ms. Press **Auto-find loop point** (or `A`) to lock the end onto the most seamless spot. The **SEAM MATCH** meter shows how alike the audio around the start and end is.
+3. **Test it.** Play on repeat with a live spectrum analyzer. Keys: `Space` play/stop, `I` / `O` set in/out at the playhead, `A` auto-find.
+4. **Transition.** Choose **SMOOTH** or **DJ BASS SWAP** and set the blend length. The scope plots the actual gain curves.
+5. **Export.** Get a 1–20 minute WAV of your part on repeat. What you hear in preview is exactly what you download.
+
+## Under the hood
+
+- **Centred seam.** The loop is exactly `end − start` long, and the blend straddles the loop point: the song running past the end fades out while the song leading into the start fades in. Snap to bars and the loop stays perfectly in time.
+- **Adaptive crossfade law.** The gains satisfy `g_out² + g_in² + 2·r·g_out·g_in = 1`, where `r` is the measured correlation of the two sides. That gives equal power for unrelated audio and equal gain for identical audio, so there's no dip or bump at the seam.
+- **DJ bass swap.** Both sides are split at 150 Hz with a zero-phase (forward-backward) 24 dB/oct low-pass, and highs = signal − lows, so the bands rebuild the signal exactly. The highs crossfade while the bass swaps over in 24 ms at the centre, so two kicks or basslines never stack or cancel.
+- **Tempo detection.** A multi-band onset envelope (lows < 150 Hz, highs > 3 kHz, full range; 40 ms windows; rectified log-energy flux) feeds an autocorrelation with a log-normal tempo prior centred on 110 BPM.
+- **Beat grid.** A comb filter over the whole song searches ±1 BPM in 0.02 steps at every phase, then refines the phase to ¼ frame (≈1 ms). The downbeat is the beat position with the strongest kicks (low-band onsets).
+- **Auto-find.** Normalised cross-correlation between a 200 ms window at the start and candidate windows at the end, high-passed at 150 Hz so drums decide the timing. It runs a coarse pass at 4 kHz and then a sample-exact pass. With a grid, the loop is rounded to whole bars and only fine-tuned within ±20 ms, so it never trades rhythm for a better waveform match.
 
 ## Run it
 
@@ -30,32 +40,30 @@ npm test
 - Crossfade "blend" slider and snapping to zero crossings
 - WAV export from 1 to 20 minutes
 
-### Phase 2: sounds perfect
+### Phase 2: sounds perfect ✅
+- Beat grid with BAR / BEAT / FREE snapping
+- Auto-find the perfect loop point
+- DJ bass-swap transition and adaptive crossfade
+
+### Next
 - Zoom into the waveform for precise cuts
-- Detect the BPM and snap the selection to whole beats or bars
-- "Find best loop": search near your end point for the spot that matches the start most closely
-- Render in a Web Worker with a progress bar, so long exports don't freeze the page
-- Fade-in and fade-out controls
-
-### Phase 3: keep and share
-- MP3 export (much smaller, so 1-hour loops become practical)
-- Save favourite loops in the browser and reopen them later
-- Keyboard shortcuts for nudging (←/→, Shift for bigger steps)
-- Installable as an app (PWA), so it works offline
-
-### Ideas for later
-- A/B two loops and pick the better one
-- Stitch several parts together (intro → hook → intro)
-- Pitch or speed control (slowed and reverb mode)
+- Render in a Web Worker with a progress bar
+- MP3 export (1-hour loops at a small size)
+- Auto-detect song sections (intro, hook, drop) with a self-similarity matrix
+- Spectrogram view and key detection
+- Save favourite loops in the browser
 
 ## Tech
 
-Vanilla JavaScript, the Web Audio API and Vite. Tests use Vitest.
+Vanilla JavaScript, the Web Audio API and Vite. Tests use Vitest. No dependencies at runtime.
 
-- `src/audio/loop.js`: crossfade, loop cycle, zero-crossing snap, waveform peaks (pure functions)
-- `src/audio/wav.js`: streaming 16-bit WAV encoder
-- `src/audio/export.js`: renders the export
-- `src/audio/player.js`: playback
-- `src/audio/recorder.js`: records a tab's audio through the screen-share picker
-- `src/ui/waveform.js`: canvas waveform and selection
+- `src/audio/loop.js`: loop engine (centred seam, adaptive law, DJ bass swap, NCC)
+- `src/audio/dsp.js`: biquad and zero-phase filtering
+- `src/audio/bpm.js`: multi-band onset envelope and tempo estimation
+- `src/audio/beatgrid.js`: beat and bar grid fitting
+- `src/audio/loopfinder.js`: auto-find loop point
+- `src/audio/wav.js`, `export.js`: streaming 16-bit WAV export
+- `src/audio/player.js`, `recorder.js`: playback with analyser, tab-audio recording
+- `src/selection.js`: snapping and nudge rules
+- `src/ui/`: waveform, scopes, crystal background, view rendering
 - `src/main.js`: app state and wiring

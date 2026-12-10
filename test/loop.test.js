@@ -1,7 +1,9 @@
 import { describe, test, expect } from 'vitest';
 import {
   crossfadeGains,
-  clampFade,
+  clampHalf,
+  ncc,
+  seamCorrelation,
   buildLoopCycle,
   createLoopReader,
   countPlays,
@@ -10,65 +12,106 @@ import {
 } from '../src/audio/loop.js';
 
 const ramp = (n) => Float32Array.from({ length: n }, (_, i) => i);
+const sine = (n, hz, rate) => Float32Array.from({ length: n }, (_, i) => Math.sin((2 * Math.PI * hz * i) / rate));
+const rms = (a) => Math.sqrt(a.reduce((s, v) => s + v * v, 0) / a.length);
 
 describe('crossfadeGains', () => {
-  test('keeps equal power across the fade', () => {
+  test('keeps equal power for unrelated audio (r = 0)', () => {
     for (const t of [0, 0.25, 0.5, 0.9, 1]) {
       const { fadeOut, fadeIn } = crossfadeGains(t);
       expect(fadeOut ** 2 + fadeIn ** 2).toBeCloseTo(1, 6);
     }
   });
 
-  test('clamps out-of-range positions', () => {
+  test('keeps equal gain for identical audio (r = 1)', () => {
+    for (const t of [0.1, 0.5, 0.8]) {
+      const { fadeOut, fadeIn } = crossfadeGains(t, 1);
+      expect(fadeOut + fadeIn).toBeCloseTo(1, 6);
+    }
+  });
+
+  test('clamps out-of-range positions and correlations', () => {
     expect(crossfadeGains(-1).fadeOut).toBeCloseTo(1);
     expect(crossfadeGains(2).fadeIn).toBeCloseTo(1);
+    expect(crossfadeGains(0.5, -3)).toEqual(crossfadeGains(0.5, 0));
   });
 });
 
-describe('clampFade', () => {
-  test('never exceeds half the loop', () => {
-    expect(clampFade(0, 100, 80)).toBe(50);
+describe('clampHalf', () => {
+  test('is half the requested fade', () => {
+    expect(clampHalf(1000, 2000, 5000, 200)).toBe(100);
   });
-  test('is at least one sample', () => {
-    expect(clampFade(0, 100, 0)).toBe(1);
+  test('never reaches before the song start or after its end', () => {
+    expect(clampHalf(30, 2000, 5000, 200)).toBe(30);
+    expect(clampHalf(1000, 4980, 5000, 200)).toBe(20);
+  });
+  test('never exceeds half the loop', () => {
+    expect(clampHalf(1000, 1100, 5000, 400)).toBe(50);
+  });
+});
+
+describe('ncc', () => {
+  test('is 1 for identical windows and -1 for inverted ones', () => {
+    const a = sine(400, 50, 8000);
+    const b = a.map((v) => -v);
+    expect(ncc(a, 0, a, 0, 400)).toBeCloseTo(1, 6);
+    expect(ncc(a, 0, b, 0, 400)).toBeCloseTo(-1, 6);
+  });
+  test('is 0 for silence', () => {
+    expect(ncc(new Float32Array(10), 0, new Float32Array(10), 0, 10)).toBe(0);
   });
 });
 
 describe('buildLoopCycle', () => {
-  test('cycle is selection length minus the fade', () => {
+  test('cycle length is exactly end - start', () => {
     const { length, cycle } = buildLoopCycle([ramp(1000)], 100, 500, 50);
-    expect(length).toBe(350);
-    expect(cycle[0]).toHaveLength(350);
+    expect(length).toBe(400);
+    expect(cycle[0]).toHaveLength(400);
   });
 
-  test('copies the selection untouched after the fade', () => {
+  test('copies the middle untouched', () => {
+    const { cycle, half } = buildLoopCycle([ramp(1000)], 100, 500, 50);
+    expect(half).toBe(25);
+    expect(cycle[0][25]).toBe(125);
+    expect(cycle[0][374]).toBe(474);
+  });
+
+  test('blend straddles the seam: past the end at the start, before the start at the end', () => {
     const { cycle } = buildLoopCycle([ramp(1000)], 100, 500, 50);
-    expect(cycle[0][50]).toBe(150);
-    expect(cycle[0][349]).toBe(449);
+    // Where the blend begins (25 before the loop point) it is still the song (≈475).
+    expect(cycle[0][375]).toBeGreaterThan(450);
+    // Right at the loop point it is a half/half mix of end (500) and start (100).
+    expect(cycle[0][0]).toBeCloseTo(300, -1);
+    // Where the blend ends (25 after) it is the start again (≈124).
+    expect(cycle[0][24]).toBeLessThan(150);
   });
 
-  test('seam starts near the tail and ends near the head', () => {
-    const { cycle } = buildLoopCycle([ramp(1000)], 100, 500, 50);
-    // First blended sample is mostly the tail (450), last is mostly the head (149).
-    expect(cycle[0][0]).toBeGreaterThan(440);
-    expect(cycle[0][49]).toBeLessThan(160);
-  });
-
-  test('a constant signal stays smooth through the seam', () => {
+  test('a constant signal stays exactly constant through the seam', () => {
     const flat = new Float32Array(1000).fill(0.5);
-    const { cycle } = buildLoopCycle([flat], 0, 1000, 200);
-    const maxJump = cycle[0].reduce((m, v, i, a) => (i ? Math.max(m, Math.abs(v - a[i - 1])) : m), 0);
-    expect(maxJump).toBeLessThan(0.02);
+    const { cycle } = buildLoopCycle([flat], 200, 800, 200);
+    for (const v of cycle[0]) expect(v).toBeCloseTo(0.5, 5);
+  });
+
+  test('reports the seam correlation', () => {
+    const periodic = sine(8000, 50, 8000);
+    expect(buildLoopCycle([periodic], 800, 800 + 1600, 400).correlation).toBeCloseTo(1, 3);
+    expect(seamCorrelation(periodic, 800, 800 + 1680, 200)).toBeLessThan(-0.9);
   });
 
   test('handles every channel and does not change the input', () => {
-    const left = ramp(100);
-    const right = ramp(100).map((v) => -v);
+    const left = ramp(200);
+    const right = ramp(200).map((v) => -v);
     const copy = left.slice();
-    const { cycle } = buildLoopCycle([left, right], 0, 100, 10);
+    const { cycle } = buildLoopCycle([left, right], 20, 120, 10);
     expect(cycle).toHaveLength(2);
-    expect(cycle[1][50]).toBe(-50);
+    expect(cycle[1][50]).toBe(-70);
     expect(left).toEqual(copy);
+  });
+
+  test('a zero fade is a hard cut', () => {
+    const { cycle, half } = buildLoopCycle([ramp(100)], 10, 50, 0);
+    expect(half).toBe(0);
+    expect(cycle[0][0]).toBe(10);
   });
 
   test.each([
@@ -81,14 +124,43 @@ describe('buildLoopCycle', () => {
   });
 });
 
+describe('DJ bass swap', () => {
+  const RATE = 8000;
+  // 50 Hz bass; the loop is half a cycle out of phase, the worst case.
+  const bass = sine(RATE * 2, 50, RATE);
+  const start = 4000;
+  const end = start + 1600 + 80;
+  const fade = 800;
+
+  const seamRms = (style) => {
+    const { cycle, half } = buildLoopCycle([bass], start, end, fade, { style, sampleRate: RATE });
+    const seam = Float32Array.from([...cycle[0].subarray(cycle[0].length - half), ...cycle[0].subarray(0, half)]);
+    return rms(seam);
+  };
+
+  test('keeps the bass at full level when the phases fight', () => {
+    expect(seamRms('dj')).toBeGreaterThan(0.6);
+  });
+
+  test('beats the plain crossfade, which cancels the bass out', () => {
+    expect(seamRms('dj')).toBeGreaterThan(seamRms('smooth') * 1.4);
+  });
+
+  test('stays seamless at the edges of the blend', () => {
+    const { cycle, half } = buildLoopCycle([bass], start, end, fade, { style: 'dj', sampleRate: RATE });
+    expect(cycle[0][half]).toBeCloseTo(bass[start + half], 5);
+    expect(cycle[0][half - 1]).toBeCloseTo(bass[start + half - 1], 2);
+  });
+});
+
 describe('createLoopReader', () => {
-  test('plays the clean head first, then repeats the cycle', () => {
+  test('plays the clean start first, then repeats the cycle', () => {
     const read = createLoopReader([ramp(1000)], 100, 200, 10, 500, 0);
     expect(read(0, 0)).toBe(100);
-    expect(read(0, 9)).toBe(109);
+    expect(read(0, 4)).toBe(104);
     expect(read(0, 50)).toBe(150);
-    // Cycle is 90 long, so frame 140 is cycle index 50 again.
-    expect(read(0, 140)).toBe(150);
+    // Cycle is 100 long, so frame 150 is cycle index 50 again.
+    expect(read(0, 150)).toBe(150);
   });
 
   test('fades out over the outro', () => {
@@ -101,8 +173,8 @@ describe('createLoopReader', () => {
 });
 
 describe('countPlays', () => {
-  test('divides export length by cycle length', () => {
-    expect(countPlays(0, 110, 10, 1000)).toBe(10);
+  test('divides export length by loop length', () => {
+    expect(countPlays(0, 100, 1000)).toBe(10);
   });
 });
 
@@ -114,8 +186,7 @@ describe('snapToZeroCrossing', () => {
   });
 
   test('stays put when nothing is nearby', () => {
-    const silent = new Float32Array(100);
-    expect(snapToZeroCrossing(silent, 50, 10)).toBe(50);
+    expect(snapToZeroCrossing(new Float32Array(100), 50, 10)).toBe(50);
   });
 });
 

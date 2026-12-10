@@ -1,0 +1,135 @@
+// Paints app state into the page: readouts, meters, switches, buttons.
+// No state lives here; main.js owns it and calls renderView after each change.
+
+import { describeExport, EXPORT_MINUTES } from '../audio/export.js';
+import { beatsIn } from '../audio/bpm.js';
+import { seamMatch } from '../audio/loopfinder.js';
+import { clampHalf, seamCorrelation } from '../audio/loop.js';
+import { drawSeam } from './scopes.js';
+import { formatTime, formatBytes } from '../format.js';
+
+const $ = (id) => document.getElementById(id);
+const GOOD_MATCH = 0.6;
+const STYLE_NOTES = {
+  smooth: 'Full-range crossfade. The curve adapts to how alike both sides are, so the volume never dips or bumps.',
+  dj: 'Like a DJ mix: the highs crossfade while the bass swaps over in one go at the centre, so two kicks or basslines never stack.',
+};
+
+const setChecked = (selector, key, value) =>
+  document.querySelectorAll(selector).forEach((b) => b.setAttribute('aria-checked', String(b.dataset[key] === value)));
+
+const trimTime = (t) => formatTime(t).replace(/\.\d+$/, '');
+
+function techLine(buffer) {
+  const khz = Math.round(buffer.sampleRate / 100) / 10;
+  const ch = buffer.numberOfChannels === 1 ? 'MONO' : 'STEREO';
+  return `${khz} kHz · ${ch} · ${buffer.length.toLocaleString()} SMP`;
+}
+
+function engineLabel(state, mode) {
+  if (state.recording) return 'REC';
+  if (mode === 'loop') return 'LOOPING';
+  if (mode === 'song') return 'PLAYING';
+  return state.buffer ? 'ENGINE READY' : 'ENGINE IDLE';
+}
+
+function renderSource(state, mode) {
+  const { buffer, recording, selection } = state;
+  $('dropZone').hidden = Boolean(buffer || recording);
+  $('recordOption').hidden = Boolean(buffer || recording);
+  $('recording').hidden = !recording;
+  $('loaded').hidden = !buffer || Boolean(recording);
+  $('stepPick').classList.toggle('locked', !buffer);
+  ['stepTest', 'stepFade', 'stepExport'].forEach((id) => $(id).classList.toggle('locked', !selection));
+  ['disc', 'loadedDisc'].forEach((id) => $(id).classList.toggle('spinning', Boolean(mode)));
+  $('led').classList.toggle('on', Boolean(mode || recording));
+  $('engine').textContent = engineLabel(state, mode);
+  $('techSong').textContent = buffer ? techLine(buffer) : 'NO SIGNAL';
+  if (!buffer) return;
+  $('title').textContent = state.title;
+  $('title').title = state.title;
+  $('meta').textContent = `FULL SONG ${formatTime(buffer.duration)}`;
+}
+
+function renderMatch(state, toSamples) {
+  const { buffer, mono, selection, auto } = state;
+  const score = selection ? seamMatch(mono, buffer.sampleRate, toSamples(selection.start), toSamples(selection.end)) : 0;
+  const pct = Math.max(0, score) * 100;
+  $('match').textContent = selection ? `${pct.toFixed(1)}%` : '—';
+  $('matchFill').style.width = `${pct}%`;
+  $('matchFill').classList.toggle('low', score < GOOD_MATCH);
+  if (!selection) {
+    $('matchNote').textContent = '';
+  } else if (auto) {
+    const shift = auto.shiftMs;
+    $('matchNote').textContent = `AUTO-FOUND · OUT ${shift >= 0 ? '+' : ''}${shift.toFixed(1)} ms`;
+  } else {
+    $('matchNote').textContent = score < GOOD_MATCH ? 'PRESS AUTO-FIND TO LOCK IT IN' : 'CLEAN SEAM';
+  }
+}
+
+function renderSelect(state, grid, mode, toSamples) {
+  const { selection } = state;
+  const bpm = grid?.bpm ?? state.bpm;
+  $('bpm').textContent = bpm ? `${bpm.toFixed(2)} BPM` : '— BPM';
+  $('gridLock').textContent = state.grid ? `GRID LOCK ${Math.round(state.grid.confidence * 100)}%` : 'NO GRID';
+  setChecked('[data-snap]', 'snap', state.snapMode);
+  document.querySelectorAll('[data-snap="beat"], [data-snap="bar"]').forEach((b) => (b.disabled = !grid));
+  $('hint').hidden = Boolean(selection);
+
+  $('playSong').classList.toggle('active', mode === 'song');
+  $('playSong').querySelector('span').textContent = mode === 'song' ? 'Stop' : 'Play song';
+  $('autoFind').disabled = !selection;
+
+  $('startTime').textContent = selection ? formatTime(selection.start) : '–';
+  $('endTime').textContent = selection ? formatTime(selection.end) : '–';
+  $('lenTime').textContent = selection ? formatTime(selection.end - selection.start) : '–';
+  const beats = selection && beatsIn(selection.end - selection.start, bpm);
+  $('beats').textContent = beats ? `${beats.toFixed(2)} BEATS · ${(beats / 4).toFixed(2)} BARS` : '';
+  document.querySelectorAll('[data-nudge]').forEach((b) => (b.disabled = !selection));
+  renderMatch(state, toSamples);
+}
+
+function renderTransition(state, toSamples) {
+  const { buffer, mono, selection, fadeMs, style } = state;
+  let correlation = 0;
+  if (selection) {
+    const [start, end] = [toSamples(selection.start), toSamples(selection.end)];
+    const half = clampHalf(start, end, mono.length, (fadeMs / 1000) * buffer.sampleRate);
+    correlation = Math.max(0, seamCorrelation(mono, start, end, half));
+  }
+  setChecked('[data-style]', 'style', style);
+  $('styleNote').textContent = STYLE_NOTES[style];
+  $('fadeOut').textContent = `${fadeMs} ms`;
+  $('lawReadout').textContent = `ADAPTIVE LAW · r ${correlation.toFixed(2)}`;
+  drawSeam($('seam'), { fadeMs, style, correlation });
+}
+
+function renderExport(state, mode) {
+  const { buffer, selection, minutes, busy } = state;
+  $('playLoop').classList.toggle('active', mode === 'loop');
+  $('playLoop').querySelector('span').textContent = mode === 'loop' ? 'Stop' : 'Play on repeat';
+  $('playLoop').disabled = !selection;
+  $('chips').innerHTML = EXPORT_MINUTES.map(
+    (m) => `<button role="radio" aria-checked="${m === minutes}" data-min="${m}">${m} min</button>`,
+  ).join('');
+  const info = selection && describeExport(buffer, selection, minutes);
+  $('summary').textContent = info
+    ? `≈ ${info.plays.toLocaleString()} PLAYS · ${formatBytes(info.bytes)} · LOOP ${trimTime(selection.end - selection.start)}`
+    : 'PICK A PART FIRST';
+  $('export').disabled = !selection || busy;
+  $('export').textContent = busy ? 'Rendering…' : 'Download loop';
+}
+
+/**
+ * @param {object} state app state
+ * @param {{ mode: 'song' | 'loop' | null, grid: object | null }} live playback mode and the usable grid
+ */
+export function renderView(state, { mode, grid }) {
+  renderSource(state, mode);
+  if (!state.buffer) return;
+  const toSamples = (t) => Math.round(t * state.buffer.sampleRate);
+  renderSelect(state, grid, mode, toSamples);
+  renderTransition(state, toSamples);
+  renderExport(state, mode);
+}

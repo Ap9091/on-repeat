@@ -50,3 +50,17 @@ describe('beatsIn', () => {
     expect(beatsIn(2, null)).toBeNull();
   });
 });
+
+describe('on a full drum track with a bassline', () => {
+  test('finds the real tempo, not the bass ripple', async () => {
+    const { drumTrack } = await import('./fixtures.js');
+    const bpm = estimateBpm(drumTrack({ bpm: 100 }), 11025);
+    expect(Math.abs(bpm - 100)).toBeLessThanOrEqual(1);
+  });
+
+  test.each([75, 128, 140])('finds %i BPM', async (target) => {
+    const { drumTrack } = await import('./fixtures.js');
+    const bpm = estimateBpm(drumTrack({ bpm: target }), 11025);
+    expect(Math.abs(bpm - target)).toBeLessThanOrEqual(1);
+  });
+});

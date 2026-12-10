@@ -81,35 +81,46 @@ export function createSpectrum(canvas, getAnalyser) {
   };
 }
 
-/** Static plot of the fade-out / fade-in gains across the blend. */
-export function drawSeam(canvas, fadeMs) {
+/**
+ * Plot of the seam: highs crossfade (adaptive law for correlation r); in DJ
+ * mode the bass is drawn as a hard swap at the midpoint.
+ * @param {HTMLCanvasElement} canvas
+ * @param {{ fadeMs: number, style: 'smooth' | 'dj', correlation: number }} seam
+ */
+export function drawSeam(canvas, { fadeMs, style, correlation }) {
   const { ctx, w, h } = fitCanvas(canvas);
   const pad = 8;
   const top = 24;
+  const bottom = style === 'dj' ? 18 : pad;
   ctx.clearRect(0, 0, w, h);
   drawGrid(ctx, w, h, css(canvas, '--grid'));
+  const xAt = (t) => pad + t * (w - pad * 2);
+  const yAt = (gain) => h - bottom - gain * (h - bottom - top);
 
-  const plot = (gainKey, color, dashed) => {
+  const plot = (gainAt, color, dash, width = 2) => {
     ctx.strokeStyle = color;
-    ctx.lineWidth = 2;
-    ctx.setLineDash(dashed ? [4, 4] : []);
+    ctx.lineWidth = width;
+    ctx.setLineDash(dash);
     ctx.beginPath();
     for (let i = 0; i <= SEAM_STEPS; i++) {
       const t = i / SEAM_STEPS;
-      const x = pad + t * (w - pad * 2);
-      const y = h - pad - crossfadeGains(t)[gainKey] * (h - pad - top);
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
+      if (i === 0) ctx.moveTo(xAt(t), yAt(gainAt(t)));
+      else ctx.lineTo(xAt(t), yAt(gainAt(t)));
     }
     ctx.stroke();
   };
-  plot('fadeOut', css(canvas, '--mute'), true);
-  plot('fadeIn', css(canvas, '--ice'), false);
+  plot((t) => crossfadeGains(t, correlation).fadeOut, css(canvas, '--mute'), [4, 4]);
+  plot((t) => crossfadeGains(t, correlation).fadeIn, css(canvas, '--ice'), []);
+  if (style === 'dj') {
+    plot((t) => (t < 0.5 ? 1 : 0), 'rgba(255, 255, 255, 0.35)', [2, 3], 1);
+    plot((t) => (t < 0.5 ? 0 : 1), 'rgba(255, 255, 255, 0.85)', [], 1);
+  }
   ctx.setLineDash([]);
 
   ctx.fillStyle = css(canvas, '--mute');
-  ctx.font = '11px "JetBrains Mono", monospace';
-  ctx.fillText('END → OUT', pad, 14);
-  const label = `START → IN · ${fadeMs} ms`;
+  ctx.font = '10px "JetBrains Mono", monospace';
+  ctx.fillText('END ↘ OUT', pad, 14);
+  const label = `IN ↗ START · ${fadeMs} ms`;
   ctx.fillText(label, w - pad - ctx.measureText(label).width, 14);
+  if (style === 'dj') ctx.fillText('BASS < 150 Hz SWAPS AT CENTRE', pad, h - 4);
 }

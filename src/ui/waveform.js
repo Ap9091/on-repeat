@@ -1,23 +1,32 @@
 import { computePeaks } from '../audio/loop.js';
 import { formatTime } from '../format.js';
+import { gridLines } from '../audio/beatgrid.js';
 
 const HANDLE_HIT_PX = 12;
 const CLICK_SLOP_PX = 4;
 const MIN_SELECTION_SEC = 0.1;
 const RULER_PX = 22;
+const MIN_BEAT_PX = 6;
+const MIN_BAR_PX = 5;
+const BAR_LABEL_PX = 30;
 
 /**
- * Canvas waveform with a draggable selection.
+ * Canvas waveform with a draggable selection, beat grid and blend zones.
  * @param {HTMLCanvasElement} canvas
- * @param {{ onSelect: (sel: {start:number,end:number}) => void, onSeek: (t:number) => void }} handlers
+ * @param {{
+ *   onSelect: (sel: {start:number,end:number}) => void,
+ *   onSeek: (t:number) => void,
+ *   snap?: (sel: {start:number,end:number}) => {start:number,end:number},
+ * }} handlers
  */
-export function createWaveform(canvas, { onSelect, onSeek }) {
+export function createWaveform(canvas, { onSelect, onSeek, snap }) {
   const ctx = canvas.getContext('2d');
   let buffer = null;
   let peaks = null;
   let selection = null;
   let playhead = null;
   let drag = null;
+  let overlay = { grid: null, blendSec: 0 };
 
   const css = (name) => getComputedStyle(canvas).getPropertyValue(name).trim();
   const width = () => canvas.clientWidth;
@@ -76,6 +85,42 @@ export function createWaveform(canvas, { onSelect, onSeek }) {
     }
   }
 
+  function drawGrid(h) {
+    const { grid } = overlay;
+    if (!grid) return;
+    const waveH = h - RULER_PX;
+    const beatPx = toX(grid.period);
+    const barPx = beatPx * 4;
+    if (barPx < MIN_BAR_PX) return;
+    const labelEvery = barPx >= BAR_LABEL_PX ? 1 : barPx * 4 >= BAR_LABEL_PX ? 4 : 16;
+    const [beatColor, barColor, labelColor] = [css('--grid-beat'), css('--grid-bar'), css('--mute')];
+    ctx.font = '9px "JetBrains Mono", monospace';
+    for (const line of gridLines(grid, 0, duration())) {
+      if (!line.bar && beatPx < MIN_BEAT_PX) continue;
+      const x = Math.round(toX(line.t)) + 0.5;
+      ctx.fillStyle = line.bar ? barColor : beatColor;
+      ctx.fillRect(x - 0.5, 0, 1, waveH);
+      const label = String(line.barNumber);
+      const fits = x + 3 + ctx.measureText(label).width <= width();
+      if (line.bar && fits && (line.barNumber - 1) % labelEvery === 0) {
+        ctx.fillStyle = labelColor;
+        ctx.fillText(label, x + 3, waveH - 6);
+      }
+    }
+  }
+
+  /** Shade where the blend happens: around the end (fading out) and the start (fading in). */
+  function drawBlend(h) {
+    if (!selection || !overlay.blendSec) return;
+    const half = overlay.blendSec / 2;
+    ctx.fillStyle = css('--blend');
+    for (const t of [selection.start, selection.end]) {
+      const x1 = toX(Math.max(0, t - half));
+      const x2 = toX(Math.min(duration(), t + half));
+      ctx.fillRect(x1, 0, Math.max(1, x2 - x1), h - RULER_PX);
+    }
+  }
+
   function drawPlayhead(h) {
     if (playhead == null) return;
     ctx.fillStyle = css('--ink');
@@ -86,7 +131,9 @@ export function createWaveform(canvas, { onSelect, onSeek }) {
     const h = canvas.clientHeight;
     ctx.clearRect(0, 0, width(), h);
     if (!peaks) return;
+    drawGrid(h);
     drawSelection(h);
+    drawBlend(h);
     drawBars(h);
     drawRuler(h);
     drawPlayhead(h);
@@ -131,7 +178,8 @@ export function createWaveform(canvas, { onSelect, onSeek }) {
     }
     if (!drag.moved && Math.abs(x - drag.originX) < CLICK_SLOP_PX) return;
     drag = { ...drag, moved: true };
-    const sel = nextSelection(x);
+    const raw = nextSelection(x);
+    const sel = snap ? snap(raw) : raw;
     if (sel.end - sel.start >= MIN_SELECTION_SEC) {
       selection = sel;
       draw();
@@ -157,6 +205,10 @@ export function createWaveform(canvas, { onSelect, onSeek }) {
     },
     setSelection(sel) {
       selection = sel;
+      draw();
+    },
+    setOverlay(next) {
+      overlay = next;
       draw();
     },
     setPlayhead(t) {
