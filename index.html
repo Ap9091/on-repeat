@@ -8,32 +8,44 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&family=Unbounded:wght@600;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="/src/styles.css" />
   </head>
   <body>
     <canvas class="sparkles" id="sparkles" aria-hidden="true"></canvas>
+
     <header class="top">
-      <img class="vinyl disc" id="disc" src="/vinyl.png" alt="" />
-      <span class="wordmark">on repeat</span>
+      <div class="brand">
+        <img class="vinyl disc" id="disc" src="/vinyl.png" alt="" />
+        <span class="wordmark">ON REPEAT</span>
+      </div>
+      <div class="status mono">
+        <span class="led" id="led"></span>
+        <span id="engine">ENGINE IDLE</span>
+        <span class="sep">/</span>
+        <span>LOCAL · 0 UPLOADS</span>
+      </div>
     </header>
 
     <main class="flow">
-      <!-- 1. Upload -->
+      <!-- 1. Source -->
       <section class="step" id="stepUpload">
-        <h2><span class="num">1</span> Upload a song</h2>
+        <div class="head">
+          <h2><span class="num">01</span> Source</h2>
+          <span class="readout mono" id="techSong">NO SIGNAL</span>
+        </div>
         <label class="drop-zone" id="dropZone">
           <input type="file" id="file" accept="audio/*" hidden />
           <img class="vinyl record" src="/vinyl.png" alt="" />
           <span class="drop-copy">
             <strong>Drop a song here</strong>
-            <span>or click to pick an MP3, WAV or M4A. It stays on your computer.</span>
+            <span>or click to pick an MP3, WAV or M4A. It never leaves your computer.</span>
           </span>
         </label>
         <div class="record-option" id="recordOption">
-          <span class="or">or</span>
+          <span class="or mono">OR</span>
           <button class="pill" id="recordBtn">
             <span class="rec-dot" aria-hidden="true"></span>
             <span>Record from a tab</span>
@@ -43,7 +55,7 @@
         <div class="recording" id="recording" hidden>
           <span class="rec-dot live" aria-hidden="true"></span>
           <span class="rec-copy">
-            <strong>Recording <span id="recTime">0:00</span></strong>
+            <strong>Recording <span class="mono" id="recTime">0:00</span></strong>
             <span>Play the part you want, then hit stop</span>
           </span>
           <button class="pill hot" id="recStop">Stop</button>
@@ -52,85 +64,100 @@
           <img class="vinyl record small" id="loadedDisc" src="/vinyl.png" alt="" />
           <span class="loaded-copy">
             <strong id="title">Track</strong>
-            <span id="meta"></span>
+            <span class="mono" id="meta"></span>
           </span>
-          <button class="ghost" id="swap">Change song</button>
+          <button class="ghost" id="swap">Change</button>
         </div>
         <p class="error" id="error" role="alert" hidden></p>
       </section>
 
-      <!-- 2. Pick -->
+      <!-- 2. Select -->
       <section class="step locked" id="stepPick">
-        <h2><span class="num">2</span> Pick your part</h2>
+        <div class="head">
+          <h2><span class="num">02</span> Select your part</h2>
+          <span class="readout mono"><span id="bpm">— BPM</span></span>
+        </div>
         <div class="wave-wrap">
           <canvas id="wave" aria-label="Song waveform. Drag to pick the part you want to loop."></canvas>
           <p class="hint" id="hint">Drag across the waveform to pick your part</p>
         </div>
-        <div class="row">
+        <div class="bar">
           <button class="pill" id="playSong">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z" /></svg>
             <span>Play song</span>
           </button>
-          <span class="muted">Click the waveform to jump anywhere</span>
-        </div>
-        <div class="points">
-          <div class="point">
-            <span class="cap">Start</span>
+          <div class="field">
+            <span class="cap mono">IN</span>
             <div class="nudge">
               <button data-nudge="start" data-by="-0.1" aria-label="Start earlier">−</button>
-              <span class="time" id="startTime">–</span>
+              <span class="time mono" id="startTime">–</span>
               <button data-nudge="start" data-by="0.1" aria-label="Start later">+</button>
             </div>
           </div>
-          <div class="point">
-            <span class="cap">End</span>
+          <div class="field">
+            <span class="cap mono">OUT</span>
             <div class="nudge">
               <button data-nudge="end" data-by="-0.1" aria-label="End earlier">−</button>
-              <span class="time" id="endTime">–</span>
+              <span class="time mono" id="endTime">–</span>
               <button data-nudge="end" data-by="0.1" aria-label="End later">+</button>
             </div>
           </div>
-          <div class="point length">
-            <span class="cap">Your part is</span>
-            <span class="time big" id="lenTime">–</span>
+          <div class="field length">
+            <span class="cap mono">LENGTH</span>
+            <span class="time big mono" id="lenTime">–</span>
+            <span class="sub mono" id="beats"></span>
           </div>
         </div>
       </section>
 
-      <!-- 3. Test -->
+      <!-- 3. Monitor -->
       <section class="step locked" id="stepTest">
-        <h2><span class="num">3</span> Test it</h2>
-        <div class="row">
+        <div class="head">
+          <h2><span class="num">03</span> Test it</h2>
+          <span class="readout mono" id="clock">0:00.00</span>
+        </div>
+        <div class="scope"><canvas id="spectrum" aria-label="Live spectrum analyzer"></canvas></div>
+        <div class="bar">
           <button class="pill hot" id="playLoop" disabled>
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M17 2l4 4-4 4M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v1a4 4 0 0 1-4 4H3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
             </svg>
             <span>Play on repeat</span>
           </button>
-          <span class="clock" id="clock">0:00.00</span>
-          <span class="muted kbd">Space to play or stop</span>
+          <span class="muted kbd mono">SPACE · PLAY / STOP</span>
         </div>
       </section>
 
       <!-- 4. Transition -->
       <section class="step locked" id="stepFade">
-        <h2><span class="num">4</span> Smooth the transition</h2>
-        <label class="slider">
-          <span class="cap">Blend between loops <b id="fadeOut">250 ms</b></span>
-          <input type="range" id="fade" min="20" max="1500" step="10" value="250" />
-          <span class="scale"><span>Quick cut</span><span>Long blend</span></span>
-        </label>
-        <label class="check">
-          <input type="checkbox" id="snap" checked />
-          <span>Snap cuts to quiet points (stops clicks)</span>
-        </label>
+        <div class="head">
+          <h2><span class="num">04</span> Transition</h2>
+          <span class="readout mono">EQUAL-POWER CROSSFADE</span>
+        </div>
+        <div class="split">
+          <div class="scope small"><canvas id="seam" aria-label="Crossfade curve"></canvas></div>
+          <div class="controls">
+            <label class="slider">
+              <span class="cap mono">BLEND <b id="fadeOut">250 ms</b></span>
+              <input type="range" id="fade" min="20" max="1500" step="10" value="250" />
+              <span class="scale mono"><span>CUT</span><span>LONG BLEND</span></span>
+            </label>
+            <label class="check">
+              <input type="checkbox" id="snap" checked />
+              <span>Snap cuts to zero crossings (no clicks)</span>
+            </label>
+          </div>
+        </div>
       </section>
 
-      <!-- 5. Download -->
+      <!-- 5. Export -->
       <section class="step locked" id="stepExport">
-        <h2><span class="num">5</span> How long, then download</h2>
+        <div class="head">
+          <h2><span class="num">05</span> Export</h2>
+          <span class="readout mono">WAV · 16-BIT PCM</span>
+        </div>
         <div class="chips" id="chips" role="radiogroup" aria-label="Loop length"></div>
-        <p class="summary" id="summary">Pick a part first</p>
+        <p class="summary mono" id="summary">PICK A PART FIRST</p>
         <button class="export" id="export" disabled>Download loop</button>
       </section>
     </main>

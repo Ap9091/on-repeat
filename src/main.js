@@ -4,6 +4,8 @@ import { describeExport, renderLoopWav, EXPORT_MINUTES } from './audio/export.js
 import { createWaveform } from './ui/waveform.js';
 import { startTabRecording, RecorderError } from './audio/recorder.js';
 import { startSparkles } from './ui/sparkles.js';
+import { createSpectrum, drawSeam } from './ui/scopes.js';
+import { estimateBpm, beatsIn } from './audio/bpm.js';
 import { formatTime, formatBytes, trackTitle } from './format.js';
 
 const MIN_LOOP_SEC = 0.25;
@@ -18,6 +20,7 @@ let state = {
   minutes: 5,
   busy: false,
   recording: null, // { stop, startedAt } while recording a tab
+  bpm: null,
 };
 const setState = (patch) => {
   state = { ...state, ...patch };
@@ -48,7 +51,8 @@ async function loadFile(file) {
   try {
     const buffer = await player.decode(await file.arrayBuffer());
     wave.setBuffer(buffer);
-    setState({ buffer, title: trackTitle(file.name), selection: null });
+    const bpm = estimateBpm(buffer.getChannelData(0), buffer.sampleRate);
+    setState({ buffer, bpm, title: trackTitle(file.name), selection: null });
   } catch (error) {
     console.error('Could not decode audio', error);
     showError('Couldn’t read that song. Your browser may not support this format, so try an MP3.');
@@ -130,6 +134,7 @@ function tick() {
   if (state.recording) {
     $('recTime').textContent = formatTime((performance.now() - state.recording.startedAt) / 1000).replace(/\.\d+$/, '');
   }
+  spectrum(Boolean(player.mode()));
   const pos = player.position();
   if (pos != null) {
     wave.setPlayhead(pos);
@@ -169,6 +174,14 @@ function exportLoop() {
 
 /* ---------- Render ---------- */
 
+const spectrum = createSpectrum($('spectrum'), () => player.analyser());
+
+function techLine(buffer) {
+  const khz = Math.round(buffer.sampleRate / 100) / 10;
+  const ch = buffer.numberOfChannels === 1 ? 'MONO' : 'STEREO';
+  return `${khz} kHz · ${ch} · ${buffer.length.toLocaleString()} SMP`;
+}
+
 function renderChips() {
   $('chips').innerHTML = EXPORT_MINUTES.map(
     (m) => `<button role="radio" aria-checked="${m === state.minutes}" data-min="${m}">${m} min</button>`,
@@ -188,11 +201,15 @@ function render() {
   ['stepTest', 'stepFade', 'stepExport'].forEach((id) => $(id).classList.toggle('locked', !selection));
   $('disc').classList.toggle('spinning', Boolean(mode));
   $('loadedDisc').classList.toggle('spinning', Boolean(mode));
+  $('led').classList.toggle('on', Boolean(mode || recording));
+  $('engine').textContent = recording ? 'REC' : mode === 'loop' ? 'LOOPING' : mode === 'song' ? 'PLAYING' : buffer ? 'ENGINE READY' : 'ENGINE IDLE';
+  $('techSong').textContent = buffer ? techLine(buffer) : 'NO SIGNAL';
   if (!buffer) return;
 
   $('title').textContent = state.title;
   $('title').title = state.title;
-  $('meta').textContent = `Full song: ${formatTime(buffer.duration).replace(/\.\d+$/, '')}`;
+  $('meta').textContent = `FULL SONG ${formatTime(buffer.duration)}`;
+  $('bpm').textContent = state.bpm ? `${state.bpm.toFixed(1)} BPM` : '— BPM';
   $('hint').hidden = Boolean(selection);
 
   $('playSong').classList.toggle('active', mode === 'song');
@@ -204,15 +221,18 @@ function render() {
   $('startTime').textContent = selection ? formatTime(selection.start) : '–';
   $('endTime').textContent = selection ? formatTime(selection.end) : '–';
   $('lenTime').textContent = selection ? formatTime(selection.end - selection.start) : '–';
+  const beats = selection && beatsIn(selection.end - selection.start, state.bpm);
+  $('beats').textContent = beats ? `${beats.toFixed(1)} BEATS · ${(beats / 4).toFixed(2)} BARS` : '';
   document.querySelectorAll('[data-nudge]').forEach((b) => (b.disabled = !selection));
 
   $('fadeOut').textContent = `${fadeMs} ms`;
+  drawSeam($('seam'), fadeMs);
   renderChips();
 
   const info = selection && describeExport(buffer, selection, fadeMs / 1000, minutes);
   $('summary').textContent = info
-    ? `Your part plays about ${info.plays.toLocaleString()} times · ${formatBytes(info.bytes)} WAV`
-    : 'Pick a part first';
+    ? `≈ ${info.plays.toLocaleString()} PLAYS · ${formatBytes(info.bytes)} · ${Math.round(buffer.sampleRate / 100) / 10} kHz`
+    : 'PICK A PART FIRST';
   $('export').disabled = !selection || busy;
   $('export').textContent = busy ? 'Making your loop…' : 'Download loop';
 }

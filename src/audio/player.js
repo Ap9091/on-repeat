@@ -5,12 +5,20 @@ import { buildLoopCycle } from './loop.js';
  * seamless loop (the same cycle the export uses, so what you hear is what you get).
  */
 export function createPlayer() {
+  const FFT_SIZE = 2048;
   let ctx = null;
+  let analyser = null;
   let source = null;
   let session = null; // { mode, startedAt, offset, cycleSec, loopStart }
 
   function context() {
-    if (!ctx) ctx = new AudioContext();
+    if (!ctx) {
+      ctx = new AudioContext();
+      analyser = ctx.createAnalyser();
+      analyser.fftSize = FFT_SIZE;
+      analyser.smoothingTimeConstant = 0.78;
+      analyser.connect(ctx.destination);
+    }
     return ctx;
   }
 
@@ -33,7 +41,7 @@ export function createPlayer() {
     const node = ac.createBufferSource();
     node.buffer = audioBuffer;
     node.loop = opts.loop;
-    node.connect(ac.destination);
+    node.connect(analyser);
     node.onended = () => {
       if (source === node) {
         stop();
@@ -81,6 +89,7 @@ export function createPlayer() {
     stop,
     position,
     mode: () => session?.mode ?? null,
+    analyser: () => analyser,
     decode: (arrayBuffer) => context().decodeAudioData(arrayBuffer),
   };
 }

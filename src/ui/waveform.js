@@ -53,7 +53,7 @@ export function createWaveform(canvas, { onSelect, onSeek }) {
   function drawRuler(h) {
     const every = [1, 2, 5, 10, 15, 30, 60].find((s) => (s / duration()) * width() > 64) || 60;
     ctx.fillStyle = css('--mute');
-    ctx.font = '11px "DM Sans", sans-serif';
+    ctx.font = '10px "JetBrains Mono", monospace';
     for (let t = 0; t <= duration(); t += every) {
       const x = toX(t);
       ctx.fillRect(x, h - RULER_PX, 1, 5);
