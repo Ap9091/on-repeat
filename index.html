@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>On Repeat</title>
+    <meta name="description" content="Pick the best part of any song and loop it seamlessly." />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&family=Unbounded:wght@600;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <header class="top">
+      <div class="brand">
+        <span class="disc" id="disc" aria-hidden="true"></span>
+        <span class="wordmark">on repeat</span>
+      </div>
+      <button class="ghost" id="swap" hidden>Change song</button>
+    </header>
+
+    <main>
+      <!-- Empty state -->
+      <section class="drop" id="drop">
+        <label class="drop-zone" id="dropZone">
+          <input type="file" id="file" accept="audio/*" hidden />
+          <span class="record" aria-hidden="true"><span class="label"></span></span>
+          <span class="drop-copy">
+            <strong>Drop a song</strong>
+            <span>or click to pick an MP3, WAV or M4A from your computer</span>
+          </span>
+        </label>
+        <p class="drop-note">Everything stays on your device. Nothing gets uploaded.</p>
+        <p class="error" id="error" role="alert" hidden></p>
+      </section>
+
+      <!-- Editor -->
+      <section class="deck" id="deck" hidden>
+        <div class="track">
+          <h1 id="title">Track</h1>
+          <span class="meta" id="meta"></span>
+        </div>
+
+        <div class="wave-wrap">
+          <canvas id="wave" aria-label="Song waveform. Drag to pick the part you want to loop."></canvas>
+          <p class="hint" id="hint">Drag across the waveform to pick your part</p>
+        </div>
+
+        <div class="transport">
+          <button class="play" id="playSong" aria-label="Play song">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z" /></svg>
+            <span>Play song</span>
+          </button>
+          <button class="play hot" id="playLoop" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M17 2l4 4-4 4M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v1a4 4 0 0 1-4 4H3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <span>Loop it</span>
+          </button>
+          <span class="clock" id="clock">0:00.00</span>
+          <span class="kbd">Space to play or stop</span>
+        </div>
+
+        <div class="panels">
+          <div class="panel" id="pickPanel">
+            <h2>Your part</h2>
+            <div class="points">
+              <div class="point">
+                <span class="cap">Start</span>
+                <span class="time" id="startTime">–</span>
+                <div class="nudge">
+                  <button data-nudge="start" data-by="-0.1" aria-label="Start earlier">−</button>
+                  <button data-nudge="start" data-by="0.1" aria-label="Start later">+</button>
+                </div>
+              </div>
+              <div class="point">
+                <span class="cap">End</span>
+                <span class="time" id="endTime">–</span>
+                <div class="nudge">
+                  <button data-nudge="end" data-by="-0.1" aria-label="End earlier">−</button>
+                  <button data-nudge="end" data-by="0.1" aria-label="End later">+</button>
+                </div>
+              </div>
+              <div class="point">
+                <span class="cap">Length</span>
+                <span class="time" id="lenTime">–</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <h2>Transition</h2>
+            <label class="slider">
+              <span class="cap">Blend <b id="fadeOut">250 ms</b></span>
+              <input type="range" id="fade" min="20" max="1500" step="10" value="250" />
+              <span class="scale"><span>Tight</span><span>Smooth</span></span>
+            </label>
+            <label class="check">
+              <input type="checkbox" id="snap" checked />
+              <span>Snap cuts to quiet points</span>
+            </label>
+          </div>
+
+          <div class="panel">
+            <h2>How long?</h2>
+            <div class="chips" id="chips" role="radiogroup" aria-label="Loop length"></div>
+            <p class="summary" id="summary">Pick a part first</p>
+            <button class="export" id="export" disabled>Download loop</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
