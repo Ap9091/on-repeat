@@ -2,6 +2,7 @@ import { createPlayer } from './audio/player.js';
 import { snapToZeroCrossing } from './audio/loop.js';
 import { describeExport, renderLoopWav, EXPORT_MINUTES } from './audio/export.js';
 import { createWaveform } from './ui/waveform.js';
+import { startTabRecording, RecorderError } from './audio/recorder.js';
 import { formatTime, formatBytes, trackTitle } from './format.js';
 
 const MIN_LOOP_SEC = 0.25;
@@ -15,6 +16,7 @@ let state = {
   snap: true,
   minutes: 5,
   busy: false,
+  recording: null, // { stop, startedAt } while recording a tab
 };
 const setState = (patch) => {
   state = { ...state, ...patch };
@@ -49,6 +51,30 @@ async function loadFile(file) {
   } catch (error) {
     console.error('Could not decode audio', error);
     showError('Couldn’t read that song. Your browser may not support this format, so try an MP3.');
+  }
+}
+
+/* ---------- Record from a tab ---------- */
+
+async function startRecording() {
+  if (state.recording) return;
+  showError('');
+  player.stop();
+  try {
+    const session = await startTabRecording({
+      onStop: (file) => {
+        setState({ recording: null });
+        loadFile(file);
+      },
+      onError: (message) => {
+        setState({ recording: null });
+        showError(message);
+      },
+    });
+    setState({ recording: { stop: session.stop, startedAt: performance.now() } });
+  } catch (error) {
+    if (!(error instanceof RecorderError)) console.error('Tab recording failed', error);
+    showError(error instanceof RecorderError ? error.message : 'Couldn’t start recording.');
   }
 }
 
@@ -100,6 +126,9 @@ function toggle(kind) {
 }
 
 function tick() {
+  if (state.recording) {
+    $('recTime').textContent = formatTime((performance.now() - state.recording.startedAt) / 1000).replace(/\.\d+$/, '');
+  }
   const pos = player.position();
   if (pos != null) {
     wave.setPlayhead(pos);
@@ -149,8 +178,11 @@ function render() {
   const { buffer, selection, fadeMs, busy, minutes } = state;
   const mode = player.mode();
 
-  $('dropZone').hidden = Boolean(buffer);
-  $('loaded').hidden = !buffer;
+  const { recording } = state;
+  $('dropZone').hidden = Boolean(buffer || recording);
+  $('recordOption').hidden = Boolean(buffer || recording);
+  $('recording').hidden = !recording;
+  $('loaded').hidden = !buffer || Boolean(recording);
   $('stepPick').classList.toggle('locked', !buffer);
   ['stepTest', 'stepFade', 'stepExport'].forEach((id) => $(id).classList.toggle('locked', !selection));
   $('disc').classList.toggle('spinning', Boolean(mode));
@@ -186,7 +218,13 @@ function render() {
 /* ---------- Events ---------- */
 
 $('file').addEventListener('change', (e) => loadFile(e.target.files[0]));
-$('swap').addEventListener('click', () => $('file').click());
+$('swap').addEventListener('click', () => {
+  player.stop();
+  wave.setBuffer(null);
+  setState({ buffer: null, selection: null });
+});
+$('recordBtn').addEventListener('click', startRecording);
+$('recStop').addEventListener('click', () => state.recording?.stop());
 
 const zone = $('dropZone');
 ['dragenter', 'dragover'].forEach((ev) =>

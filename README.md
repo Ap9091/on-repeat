@@ -6,7 +6,7 @@ Everything runs in your browser. Songs are never uploaded anywhere.
 
 ## How it works
 
-1. **Drop a song.** Use an MP3, WAV or M4A from your computer.
+1. **Drop a song, or record one.** Use an MP3, WAV or M4A from your computer, or hit **Record from a tab**: play the song in another tab, pick that tab in the share window, turn on "Also share tab audio", then stop when you've got the part you want. Only the sound is kept. Recording needs Chrome or Edge on a computer.
 2. **Pick your part.** Drag across the waveform, then drag the handles or use − / + to fine-tune. Click anywhere on the waveform to play from that spot.
 3. **Smooth the seam.** The end of your part crossfades into its start (equal-power blend), so there's no click or silence between plays. "Snap cuts to quiet points" moves each cut to the nearest zero crossing.
 4. **Pick a length and download.** Choose from 1 to 20 minutes and get a WAV of your part on repeat, with a short fade-out at the end.
@@ -56,5 +56,6 @@ Vanilla JavaScript, the Web Audio API and Vite. Tests use Vitest.
 - `src/audio/wav.js`: streaming 16-bit WAV encoder
 - `src/audio/export.js`: renders the export
 - `src/audio/player.js`: playback
+- `src/audio/recorder.js`: records a tab's audio through the screen-share picker
 - `src/ui/waveform.js`: canvas waveform and selection
 - `src/main.js`: app state and wiring

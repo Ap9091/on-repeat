@@ -31,6 +31,22 @@
             <span>or click to pick an MP3, WAV or M4A. It stays on your computer.</span>
           </span>
         </label>
+        <div class="record-option" id="recordOption">
+          <span class="or">or</span>
+          <button class="pill" id="recordBtn">
+            <span class="rec-dot" aria-hidden="true"></span>
+            <span>Record from a tab</span>
+          </button>
+          <span class="muted">Play the song in another tab, pick that tab, and turn on “Also share tab audio”. Only the sound is kept.</span>
+        </div>
+        <div class="recording" id="recording" hidden>
+          <span class="rec-dot live" aria-hidden="true"></span>
+          <span class="rec-copy">
+            <strong>Recording <span id="recTime">0:00</span></strong>
+            <span>Play the part you want, then hit stop</span>
+          </span>
+          <button class="pill hot" id="recStop">Stop</button>
+        </div>
         <div class="loaded" id="loaded" hidden>
           <span class="record small" aria-hidden="true"><span class="label"></span></span>
           <span class="loaded-copy">
