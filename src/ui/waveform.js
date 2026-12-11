@@ -109,12 +109,12 @@ export function createWaveform(canvas, { onSelect, onSeek, snap }) {
     }
   }
 
-  /** Shade where the blend happens: around the end (fading out) and the start (fading in). */
+  /** Shade where the blend happens: around both sides of the join. */
   function drawBlend(h) {
     if (!selection || !overlay.blendSec) return;
     const half = overlay.blendSec / 2;
     ctx.fillStyle = css('--blend');
-    for (const t of [selection.start, selection.end]) {
+    for (const t of overlay.seams ?? [selection.start, selection.end]) {
       const x1 = toX(Math.max(0, t - half));
       const x2 = toX(Math.min(duration(), t + half));
       ctx.fillRect(x1, 0, Math.max(1, x2 - x1), h - RULER_PX);

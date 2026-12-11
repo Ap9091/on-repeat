@@ -4,6 +4,7 @@ import { renderLoopWav } from './audio/export.js';
 import { estimateBpm } from './audio/bpm.js';
 import { detectBeatGrid } from './audio/beatgrid.js';
 import { autoLoopEnd } from './audio/loopfinder.js';
+import { planSeam } from './audio/seam.js';
 import { trackBeatsAI } from './ai/beatthis.js';
 import { startTabRecording, RecorderError } from './audio/recorder.js';
 import { tapTempo, shiftDownbeat } from './audio/tempo.js';
@@ -32,6 +33,7 @@ let state = {
   fadeMs: 250,
   snapMode: 'bar',
   style: 'dj',
+  hideSeam: true,
   minutes: 5,
   busy: false,
   recording: null, // { stop, startedAt } while recording a tab
@@ -45,6 +47,7 @@ let state = {
 };
 let tapTimer = null;
 let loadToken = 0; // bumps on every new song, so stale AI results are ignored
+let seamCache = { key: '', seam: null };
 
 const player = createPlayer();
 const spectrum = createSpectrum($('spectrum'), () => player.analyser());
@@ -60,9 +63,30 @@ const wave = createWaveform($('wave'), {
   snap: (sel) => snapSelection(sel, snapOptions()),
 });
 
+/** Where the loop joins (phase lock + seam under a hit). Cached: only the selection, style and toggle matter. */
+function currentSeam() {
+  const { buffer, mono, selection, style, hideSeam } = state;
+  if (!buffer || !selection) return null;
+  const grid = usableGrid();
+  const key = [selection.start, selection.end, style, hideSeam, grid?.period ?? 0, buffer.length].join('|');
+  if (seamCache.key !== key) {
+    const rate = buffer.sampleRate;
+    const seam = planSeam(mono, rate, Math.round(selection.start * rate), Math.round(selection.end * rate), { style, grid, hideSeam });
+    seamCache = { key, seam };
+  }
+  return seamCache.seam;
+}
+
 function render() {
-  renderView(state, { mode: player.mode(), grid: usableGrid() });
-  if (state.buffer) wave.setOverlay({ grid: usableGrid(), blendSec: state.selection ? state.fadeMs / 1000 : 0 });
+  const seam = currentSeam();
+  renderView(state, { mode: player.mode(), grid: usableGrid(), seam });
+  if (!state.buffer) return;
+  const rate = state.buffer.sampleRate;
+  const seams = seam && [
+    state.selection.start + seam.joinOffset / rate,
+    state.selection.end + (seam.endShift + seam.joinOffset) / rate,
+  ];
+  wave.setOverlay({ grid: usableGrid(), blendSec: state.selection ? state.fadeMs / 1000 : 0, seams });
 }
 
 function setState(patch) {
@@ -246,7 +270,7 @@ async function playSong(from = 0) {
 
 async function playLoop() {
   if (!state.buffer || !state.selection) return;
-  await player.playLoop(state.buffer, state.selection, state.fadeMs / 1000, state.style);
+  await player.playLoop(state.buffer, state.selection, state.fadeMs / 1000, state.style, currentSeam());
   render();
 }
 
@@ -293,7 +317,7 @@ function exportLoop() {
   // Let the button repaint before the heavy render blocks the thread.
   setTimeout(() => {
     try {
-      const blob = renderLoopWav(buffer, selection, fadeMs / 1000, minutes, style);
+      const blob = renderLoopWav(buffer, selection, fadeMs / 1000, minutes, style, currentSeam());
       downloadBlob(blob, `${title} (loop ${minutes} min).wav`);
     } catch (error) {
       console.error('Export failed', error);
@@ -359,6 +383,10 @@ document.addEventListener('click', (e) => {
 
 $('fade').addEventListener('input', (e) => setState({ fadeMs: Number(e.target.value) }));
 $('fade').addEventListener('change', () => player.mode() === 'loop' && playLoop());
+$('hideSeam').addEventListener('change', (e) => {
+  setState({ hideSeam: e.target.checked });
+  if (player.mode() === 'loop') playLoop();
+});
 
 const KEYS = {
   Space: () => toggle(state.selection ? 'loop' : 'song'),

@@ -20,13 +20,15 @@ export function describeExport(buffer, selection, minutes) {
 }
 
 /** Render the looped part to a WAV blob of the chosen length. */
-export function renderLoopWav(buffer, selection, fadeSec, minutes, style = 'smooth') {
-  const { rate, start, end } = toSamples(buffer, selection);
+export function renderLoopWav(buffer, selection, fadeSec, minutes, style = 'smooth', seam = null) {
+  const { rate, start, end: rawEnd } = toSamples(buffer, selection);
+  const end = rawEnd + (seam?.endShift ?? 0);
   const frames = Math.round(minutes * 60 * rate);
   const channels = Array.from({ length: buffer.numberOfChannels }, (_, c) => buffer.getChannelData(c));
   const sampleAt = createLoopReader(channels, start, end, fadeSec * rate, frames, OUTRO_SEC * rate, {
     style,
     sampleRate: rate,
+    joinOffset: seam?.joinOffset ?? 0,
   });
   const wav = encodeWavFrom(channels.length, rate, frames, sampleAt);
   return new Blob([wav], { type: 'audio/wav' });

@@ -187,6 +187,8 @@ button:disabled { opacity: 0.35; cursor: not-allowed; }
 }
 .meter-fill.low { background: linear-gradient(90deg, #5a3a44, #c98a9a); box-shadow: none; }
 .note { color: var(--mute); font-size: 13px; margin: 10px 0 0; line-height: 1.45; }
+.seam-report { color: var(--ice); font-size: 11px; letter-spacing: 0.04em; margin-top: 0; }
+.controls .check { margin-top: 0; }
 .controls { display: grid; gap: 14px; }
 
 /* 03 / 04 Scopes */

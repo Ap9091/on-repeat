@@ -71,3 +71,13 @@ describe('export', () => {
     expect(blob.size).toBe(44 + 60 * 1000 * 2);
   });
 });
+
+describe('export with a planned seam', () => {
+  test('applies the phase-lock shift and moved join without changing the length', () => {
+    const rate = 1000;
+    const data = Float32Array.from({ length: 10 * rate }, (_, i) => Math.sin(i / 5));
+    const buffer = { sampleRate: rate, numberOfChannels: 1, getChannelData: () => data };
+    const blob = renderLoopWav(buffer, { start: 1, end: 3 }, 0.1, 1, 'smooth', { endShift: 3, joinOffset: 150 });
+    expect(blob.size).toBe(44 + 60 * rate * 2);
+  });
+});

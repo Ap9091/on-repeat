@@ -1,4 +1,4 @@
-import { buildLoopCycle } from './loop.js';
+import { buildLoopPlan } from './loop.js';
 
 /**
  * Plays either the whole song from a point, or the selected part on a
@@ -41,6 +41,10 @@ export function createPlayer() {
     const node = ac.createBufferSource();
     node.buffer = audioBuffer;
     node.loop = opts.loop;
+    if (opts.loopStart != null) {
+      node.loopStart = opts.loopStart;
+      node.loopEnd = opts.loopEnd;
+    }
     node.connect(analyser);
     node.onended = () => {
       if (source === node) {
@@ -59,20 +63,35 @@ export function createPlayer() {
     session = { mode: 'song', startedAt: ctx.currentTime, offset: from };
   }
 
-  async function playLoop(buffer, selection, fadeSec, style = 'smooth') {
+  /**
+   * Play the selection on repeat exactly as it will export: the intro once,
+   * then the loop region forever (AudioBufferSourceNode loop points).
+   * @param {{ endShift: number, joinOffset: number }} [seam] from planSeam
+   */
+  async function playLoop(buffer, selection, fadeSec, style = 'smooth', seam = null) {
     stop();
     const ac = context();
     await ac.resume();
     const rate = buffer.sampleRate;
     const startS = Math.round(selection.start * rate);
-    const endS = Math.round(selection.end * rate);
+    const endS = Math.round(selection.end * rate) + (seam?.endShift ?? 0);
     const channels = Array.from({ length: buffer.numberOfChannels }, (_, c) => buffer.getChannelData(c));
-    const { cycle, length } = buildLoopCycle(channels, startS, endS, fadeSec * rate, { style, sampleRate: rate });
+    const plan = buildLoopPlan(channels, startS, endS, fadeSec * rate, {
+      style,
+      sampleRate: rate,
+      joinOffset: seam?.joinOffset ?? 0,
+    });
 
-    const loopBuffer = ac.createBuffer(cycle.length, length, rate);
-    cycle.forEach((data, c) => loopBuffer.copyToChannel(data, c));
-    start(loopBuffer, { loop: true, offset: 0 });
-    session = { mode: 'loop', startedAt: ac.currentTime, cycleSec: length / rate, loopStart: selection.start };
+    const total = plan.introLength + plan.length;
+    const playable = ac.createBuffer(channels.length, total, rate);
+    plan.loop.forEach((loop, c) => {
+      const data = new Float32Array(total);
+      data.set(plan.intro[c], 0);
+      data.set(loop, plan.introLength);
+      playable.copyToChannel(data, c);
+    });
+    start(playable, { loop: true, offset: 0, loopStart: plan.introLength / rate, loopEnd: total / rate });
+    session = { mode: 'loop', startedAt: ac.currentTime, cycleSec: plan.length / rate, loopStart: selection.start };
   }
 
   /** Where in the song we are, for drawing the playhead. */

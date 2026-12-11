@@ -4,10 +4,10 @@
 import { describeExport, EXPORT_MINUTES } from '../audio/export.js';
 import { beatsIn } from '../audio/bpm.js';
 import { seamMatch } from '../audio/loopfinder.js';
-import { clampHalf, seamCorrelation } from '../audio/loop.js';
 import { drawSeam } from './scopes.js';
 import { formatTime, formatBytes } from '../format.js';
 import { MIN_TAPS } from '../audio/tempo.js';
+import { PRE_HIT_SEC } from '../audio/seam.js';
 
 const $ = (id) => document.getElementById(id);
 const GOOD_MATCH = 0.6;
@@ -121,14 +121,25 @@ function renderSelect(state, grid, mode, toSamples) {
   renderMatch(state, toSamples);
 }
 
-function renderTransition(state, toSamples) {
-  const { buffer, mono, selection, fadeMs, style } = state;
-  let correlation = 0;
-  if (selection) {
-    const [start, end] = [toSamples(selection.start), toSamples(selection.end)];
-    const half = clampHalf(start, end, mono.length, (fadeMs / 1000) * buffer.sampleRate);
-    correlation = Math.max(0, seamCorrelation(mono, start, end, half));
+const signedMs = (ms) => `${ms >= 0 ? '+' : '−'}${Math.abs(ms).toFixed(1)} ms`;
+
+/** One line saying where the join is and why. */
+function seamReport(state, seam) {
+  if (!seam) return '';
+  const rate = state.buffer.sampleRate;
+  const lock = `PHASE LOCK ${signedMs((seam.endShift / rate) * 1000)}`;
+  if (seam.onHit) {
+    const moved = `+${Math.round((seam.joinOffset / rate) * 1000)} ms`;
+    return `SEAM MOVED ${moved} TO ${Math.round(PRE_HIT_SEC * 1000)} ms BEFORE THE HIT AT ${formatTime(seam.hitTime)} · ${lock}`;
   }
+  return state.hideSeam ? `NO BETTER HIT NEARBY, SEAM STAYS AT THE LOOP POINT · ${lock}` : `SEAM AT THE LOOP POINT · ${lock}`;
+}
+
+function renderTransition(state, seam) {
+  const { fadeMs, style } = state;
+  const correlation = Math.max(0, seam?.correlation ?? 0);
+  $('hideSeam').checked = state.hideSeam;
+  $('seamReport').textContent = seamReport(state, seam);
   setChecked('[data-style]', 'style', style);
   $('styleNote').textContent = STYLE_NOTES[style];
   $('fadeOut').textContent = `${fadeMs} ms`;
@@ -154,13 +165,14 @@ function renderExport(state, mode) {
 
 /**
  * @param {object} state app state
- * @param {{ mode: 'song' | 'loop' | null, grid: object | null }} live playback mode and the usable grid
+ * @param {{ mode: 'song' | 'loop' | null, grid: object | null, seam: object | null }} live
+ *   playback mode, the usable grid and the planned seam
  */
-export function renderView(state, { mode, grid }) {
+export function renderView(state, { mode, grid, seam }) {
   renderSource(state, mode);
   if (!state.buffer) return;
   const toSamples = (t) => Math.round(t * state.buffer.sampleRate);
   renderSelect(state, grid, mode, toSamples);
-  renderTransition(state, toSamples);
+  renderTransition(state, seam);
   renderExport(state, mode);
 }

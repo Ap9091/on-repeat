@@ -141,18 +141,63 @@ export function buildLoopCycle(channels, start, end, fadeRequested, options = {}
   };
 }
 
+const rotate = (data, by) => {
+  const out = new Float32Array(data.length);
+  out.set(data.subarray(by), 0);
+  out.set(data.subarray(0, by), data.length - by);
+  return out;
+};
+
 /**
- * Sample reader for an export of `totalFrames`: the clean start of the
- * selection first (nothing came before it), then the cycle on repeat, then a
- * fade-out over the last `outroFrames`.
+ * Everything needed to play the loop: an intro that plays once, then `loop`
+ * on repeat.
+ *
+ * The seam doesn't have to sit at the loop point. With `joinOffset` > 0 the
+ * repeating region is shifted later, [start + x, end + x), so the join can
+ * land just before a drum hit that masks it. Since the music repeats every
+ * (end − start), what you hear is the same; only where the splice sits moves.
+ *
+ * The intro is the clean song from `start` up to the middle of the first
+ * blend; the loop is the cycle rotated to continue seamlessly from there.
+ * @returns {{ intro: Float32Array[], loop: Float32Array[], introLength: number,
+ *   length: number, half: number, joinOffset: number, correlation: number }}
+ */
+export function buildLoopPlan(channels, start, end, fadeRequested, options = {}) {
+  const { joinOffset: wanted = 0, ...cycleOptions } = options;
+  const songLength = channels[0].length;
+  const fits = wanted >= 0 && end + wanted + Math.floor(Math.max(0, fadeRequested) / 2) <= songLength;
+  const joinOffset = fits ? Math.round(wanted) : 0;
+
+  const { cycle, half, length, correlation } = buildLoopCycle(
+    channels,
+    start + joinOffset,
+    end + joinOffset,
+    fadeRequested,
+    cycleOptions,
+  );
+  const introLength = joinOffset + half;
+  return {
+    intro: channels.map((ch) => ch.slice(start, start + introLength)),
+    loop: cycle.map((c) => rotate(c, half)),
+    introLength,
+    length,
+    half,
+    joinOffset,
+    correlation,
+  };
+}
+
+/**
+ * Sample reader for an export of `totalFrames`: the intro once, then the loop
+ * on repeat, then a fade-out over the last `outroFrames`.
  */
 export function createLoopReader(channels, start, end, fadeRequested, totalFrames, outroFrames, options = {}) {
-  const { cycle, half, length } = buildLoopCycle(channels, start, end, fadeRequested, options);
+  const { intro, loop, introLength, length } = buildLoopPlan(channels, start, end, fadeRequested, options);
   const outro = Math.max(0, Math.min(outroFrames, totalFrames));
   const outroStart = totalFrames - outro;
 
   return function sampleAt(channel, frame) {
-    const raw = frame < half ? channels[channel][start + frame] : cycle[channel][frame % length];
+    const raw = frame < introLength ? intro[channel][frame] : loop[channel][(frame - introLength) % length];
     if (outro === 0 || frame < outroStart) return raw;
     return raw * (1 - (frame - outroStart) / outro);
   };
