@@ -1,93 +1,241 @@
-# On Repeat
+<a id="readme-top"></a>
 
-Pick the best part of any song and loop it with no gaps. Drop in a track, drag across the waveform to choose the part you want, hear it loop, then download it as a long WAV.
+<!-- PROJECT SHIELDS -->
+[![Stargazers][stars-shield]][stars-url]
+[![Forks][forks-shield]][forks-url]
+[![Issues][issues-shield]][issues-url]
+[![MIT License][license-shield]][license-url]
 
-Everything runs in your browser. Songs are never uploaded anywhere.
+<!-- PROJECT LOGO -->
+<br />
+<div align="center">
+  <a href="https://github.com/Ap9091/on-repeat">
+    <img src="public/vinyl.png" alt="Logo" width="96" height="96">
+  </a>
 
-## How it works
+<h3 align="center">On Repeat</h3>
 
-1. **Source.** Drop an MP3, WAV or M4A, or hit **Record from a tab**: play the song in another tab, pick that tab in the share window, turn on "Also share tab audio", and stop when you have the part. The recording is lossless, silence at either end is trimmed automatically, and a live meter shows the input level (Chrome or Edge on a computer).
-2. **Select your part.** Drag across the waveform. If the detected beat is off, use **TEMPO FIX**: `÷2` / `×2` for half or double time, `TAP` (or `T`) to tap the tempo, and `ONE ▸` to move bar 1 to the next beat. The app detects the tempo and draws a beat grid with bar numbers. **SNAP** to `BAR`, `BEAT` or `FREE`, and − / + moves an edge by one bar, one beat or 50 ms. Press **Auto-find loop point** (or `A`) to lock the end onto the most seamless spot. The **SEAM MATCH** meter shows how alike the audio around the start and end is.
-3. **Test it.** Play on repeat with a live spectrum analyzer. Keys: `Space` play/stop, `I` / `O` set in/out at the playhead, `A` auto-find.
-4. **Transition.** Choose **SMOOTH** or **DJ BASS SWAP** and set the blend length. The scope plots the actual gain curves. Every loop is phase-locked automatically, and with **Hide the seam under a drum hit** on, the join moves to just before a nearby hit. A report line says exactly where the seam went.
-5. **Export.** Get a 1–20 minute WAV of your part on repeat. What you hear in preview is exactly what you download.
+  <p align="center">
+    Loop the best part of any song, forever, without hearing the cut.
+    <br />
+    <a href="#usage"><strong>See how to use it »</strong></a>
+    <br />
+    <br />
+    <a href="https://github.com/Ap9091/on-repeat/issues/new?labels=bug">Report Bug</a>
+    &middot;
+    <a href="https://github.com/Ap9091/on-repeat/issues/new?labels=enhancement">Request Feature</a>
+  </p>
+</div>
 
-## Under the hood
+<!-- TABLE OF CONTENTS -->
+<details>
+  <summary>Table of Contents</summary>
+  <ol>
+    <li>
+      <a href="#about-the-project">About The Project</a>
+      <ul>
+        <li><a href="#built-with">Built With</a></li>
+      </ul>
+    </li>
+    <li>
+      <a href="#getting-started">Getting Started</a>
+      <ul>
+        <li><a href="#prerequisites">Prerequisites</a></li>
+        <li><a href="#installation">Installation</a></li>
+      </ul>
+    </li>
+    <li><a href="#usage">Usage</a></li>
+    <li><a href="#how-it-works">How It Works</a></li>
+    <li><a href="#roadmap">Roadmap</a></li>
+    <li><a href="#contributing">Contributing</a></li>
+    <li><a href="#license">License</a></li>
+    <li><a href="#contact">Contact</a></li>
+    <li><a href="#acknowledgments">Acknowledgments</a></li>
+  </ol>
+</details>
 
-- **AI beat tracking.** When a song loads, an instant DSP grid appears straight away. In the background, the **Beat This!** neural network (small model, 2.1M parameters, 10.5 MB) analyses the song in a Web Worker using ONNX Runtime Web: WebGPU when available, with a WebAssembly fallback. A 3-minute song takes about 4 s on WebGPU. The browser port reproduces the original exactly: log-mel spectrogram, 30 s chunking with border handling, and peak picking all match the official Python output in the tests. The AI's beats are then fitted to a steady grid with robust least squares. If the AI isn't sure, or fails, the instant grid stays.
-- **Lossless tab capture.** Echo cancellation, noise suppression and auto-gain are explicitly turned off (they smear drums and pump the level). Raw float samples come straight out of the stream through an AudioWorklet and are saved as WAV, with no Opus compression.
-- **Centred seam.** The loop is exactly `end − start` long, and the blend straddles the loop point: the song running past the end fades out while the song leading into the start fades in. Snap to bars and the loop stays perfectly in time.
-- **Phase lock.** For every loop, the end is nudged by up to ±6 ms to the sample where the audio either side of the join lines up best (normalised cross-correlation over a 50 ms window; highs only in DJ mode). That removes the phasing and doubled transients a few-ms mismatch causes inside a blend.
-- **Seam under a hit.** A loud transient masks what happens just before it, so the join moves to 10 ms before the strongest drum hit within a beat of the start. The loop still repeats every `end − start`; only the splice point moves. Playback is an intro that plays once followed by a looping region (Web Audio loop points), and export uses the same plan. A hit is only used if the match there stays as good, so a hit that doesn't repeat exactly (a live drummer, say) is skipped.
-- **Adaptive crossfade law.** The gains satisfy `g_out² + g_in² + 2·r·g_out·g_in = 1`, where `r` is the measured correlation of the two sides. That gives equal power for unrelated audio and equal gain for identical audio, so there's no dip or bump at the seam.
-- **DJ bass swap.** Both sides are split at 150 Hz with a zero-phase (forward-backward) 24 dB/oct low-pass, and highs = signal − lows, so the bands rebuild the signal exactly. The highs crossfade while the bass swaps over in 24 ms at the centre, so two kicks or basslines never stack or cancel.
-- **Tempo detection.** A multi-band onset envelope (lows < 150 Hz, highs > 3 kHz, full range; 40 ms windows; rectified log-energy flux) feeds an autocorrelation with a log-normal tempo prior centred on 110 BPM.
-- **Beat grid.** A comb filter over the whole song searches ±1 BPM in 0.02 steps at every phase, then refines the phase to ¼ frame (≈1 ms). The downbeat is the beat position with the strongest kicks (low-band onsets).
-- **Auto-find.** Normalised cross-correlation between a 200 ms window at the start and candidate windows at the end, high-passed at 150 Hz so drums decide the timing. It runs a coarse pass at 4 kHz and then a sample-exact pass. With a grid, the loop is rounded to whole bars and only fine-tuned within ±20 ms, so it never trades rhythm for a better waveform match.
+<!-- ABOUT THE PROJECT -->
+## About The Project
 
-## Run it
+[![On Repeat screenshot][product-screenshot]](https://github.com/Ap9091/on-repeat)
 
-```bash
-npm install
-npm run dev
-```
+Some songs have one part you could listen to all day. The intro to Hoe Phase is mine. There's never a proper loop of it online, and the ones that exist have a gap or a click every time they restart.
 
-```bash
+So I built a tool for it. Drop in a song (or record it straight from a browser tab), drag over the part you want, and On Repeat turns it into a loop you can't hear the seam in:
+
+* An AI model finds the beat and your selection snaps to whole bars
+* Auto-find locks the end onto the exact spot that matches the start
+* The seam is blended like a DJ would do it, then phase-locked and hidden under a drum hit
+* Export 1 to 20 minutes of it as a WAV
+
+It all runs in the browser. Nothing gets uploaded.
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+### Built With
+
+* [![JavaScript][JavaScript]][JavaScript-url]
+* [![Vite][Vite.js]][Vite-url]
+* [![ONNX Runtime][ONNX]][ONNX-url]
+* [![Vitest][Vitest]][Vitest-url]
+
+Plus the Web Audio API, AudioWorklet and WebGPU. No framework.
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+<!-- GETTING STARTED -->
+## Getting Started
+
+### Prerequisites
+
+* Node.js 18 or newer
+* Chrome or Edge. Recording from a tab needs one of them, and WebGPU makes the beat tracker a lot faster (other browsers fall back to the CPU).
+
+### Installation
+
+1. Clone the repo
+   ```sh
+   git clone https://github.com/Ap9091/on-repeat.git
+   cd on-repeat
+   ```
+2. Install packages
+   ```sh
+   npm install
+   ```
+3. Start the dev server
+   ```sh
+   npm run dev
+   ```
+4. Open [http://localhost:5173](http://localhost:5173)
+
+To run the tests:
+```sh
 npm test
 ```
 
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+<!-- USAGE -->
+## Usage
+
+1. **Source.** Drop in an MP3, WAV or M4A. Or hit **Record from a tab**, pick the tab that's playing the song, and tick *Also share tab audio*. Recording is lossless and trims the silence at both ends.
+2. **Select your part.** Drag across the waveform. With **SNAP** on `BAR` the loop is always a whole number of bars. Hit **Auto-find loop point** to lock the end in.
+3. **Test it.** **Play on repeat** and listen.
+4. **Transition.** Pick **DJ bass swap** or **Smooth**, set the blend length, and leave *Hide the seam under a drum hit* on.
+5. **Export.** Pick a length and download.
+
+If the beat grid looks wrong, use **TEMPO FIX**: `÷2` / `×2` for half or double time, `TAP` to tap the tempo yourself, `ONE ▸` to move bar 1.
+
+| Key | Does |
+| --- | --- |
+| `Space` | Play / stop |
+| `I` / `O` | Set the start / end at the playhead |
+| `A` | Auto-find loop point |
+| `T` | Tap tempo |
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+<!-- HOW IT WORKS -->
+## How It Works
+
+**Beat tracking.** A quick DSP pass (onset envelope + autocorrelation + comb filter) gives you a grid straight away. Then the [Beat This!](https://github.com/CPJKU/beat_this) model runs in a Web Worker with ONNX Runtime Web and replaces it when it's confident. A 3 minute song takes about 4 seconds on WebGPU. The spectrogram, chunking and peak picking are ported from the original Python and the tests check they give the same beats.
+
+**Loop point.** Auto-find compares a window around the start with windows around the end (normalised cross-correlation, high-passed at 150 Hz so the drums decide). With a beat grid it rounds to whole bars first and then only fine-tunes by ±20 ms, so it never breaks the rhythm.
+
+**The seam.**
+* *DJ bass swap:* both sides are split at 150 Hz with a zero-phase filter. Highs crossfade, the bass swaps over in one go in the middle, so two kicks never stack.
+* *Adaptive crossfade:* the curve depends on how alike the two sides are, so the volume doesn't dip or bump.
+* *Phase lock:* the end gets nudged up to ±6 ms to the sample where both sides line up.
+* *Hidden under a hit:* the join moves to 10 ms before the nearest strong drum hit, which masks it. It only does this if the hit repeats exactly.
+
+**Recording.** Tab audio is pulled out raw with an AudioWorklet, with echo cancellation, noise suppression and auto-gain all switched off, and saved as WAV. No lossy compression.
+
+<details>
+  <summary>Regenerating the model</summary>
+
+`tools/export_beat_this.py` exports the `small0` checkpoint to ONNX and checks it against PyTorch. `tools/make_beat_this_reference.py` writes the reference data the tests use. Both expect a checkout of [CPJKU/beat_this](https://github.com/CPJKU/beat_this) in `./repo` and `beat_this-small0.ckpt` next to them, with `torch`, `torchaudio`, `einops`, `rotary-embedding-torch`, `soxr`, `onnx` and `onnxruntime` installed.
+</details>
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+<!-- ROADMAP -->
 ## Roadmap
 
-### Phase 1: the core loop ✅
-- Drag-and-drop upload, waveform, drag to select, draggable handles
-- Song playback and seamless loop preview (Space to play or stop)
-- Crossfade "blend" slider and snapping to zero crossings
-- WAV export from 1 to 20 minutes
+- [x] Upload, pick a part, loop it, export WAV
+- [x] Record from a browser tab
+- [x] Beat grid with bar / beat snapping
+- [x] Auto-find loop point
+- [x] DJ bass swap and adaptive crossfade
+- [x] AI beat tracking (Beat This!)
+- [x] Phase lock and hiding the seam under a drum hit
+- [ ] Suggested parts (intro, hook, drop) you can click
+- [ ] Simple mode for first-time users
+- [ ] Transition presets with A/B preview
+- [ ] Endless mode that jumps between similar beats
+- [ ] MP3 export and stem separation
 
-### Phase 2: sounds perfect ✅
-- Beat grid with BAR / BEAT / FREE snapping
-- Auto-find the perfect loop point
-- DJ bass-swap transition and adaptive crossfade
+See the [open issues](https://github.com/Ap9091/on-repeat/issues) for more.
 
-### Phase 3: AI ✅
-- Beat This! AI beat and downbeat tracking in the browser
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
 
-### Phase 4: invisible seams ✅
-- Phase lock on every loop
-- Seam hidden under a drum hit
+<!-- CONTRIBUTING -->
+## Contributing
 
-### Next
-- Zoom into the waveform for precise cuts
-- Render in a Web Worker with a progress bar
-- MP3 export (1-hour loops at a small size)
-- Auto-detect song sections (intro, hook, drop) with a self-similarity matrix
-- Spectrogram view and key detection
-- Save favourite loops in the browser
+Contributions are welcome. If you have an idea that would make this better, fork the repo and open a pull request, or just open an issue with the "enhancement" tag.
 
-## Credits
+1. Fork the Project
+2. Create your Feature Branch (`git checkout -b feature/AmazingFeature`)
+3. Commit your Changes (`git commit -m 'Add some AmazingFeature'`)
+4. Push to the Branch (`git push origin feature/AmazingFeature`)
+5. Open a Pull Request
 
-- Beat tracking model: **Beat This!** by Francesco Foscarin, Jan Schlüter and Gerhard Widmer (Institute of Computational Perception, JKU Linz), from the ISMIR 2024 paper *"Beat This! Accurate Beat Tracking Without DBN Postprocessing"*. Code and weights are MIT-licensed: see `public/models/BEAT_THIS_LICENSE.txt` and https://github.com/CPJKU/beat_this.
-- Inference: [ONNX Runtime Web](https://onnxruntime.ai) (MIT).
+Please run `npm test` before you send it.
 
-### Regenerating the model
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
 
-`tools/export_beat_this.py` exports the `small0` checkpoint to ONNX and checks it against PyTorch. `tools/make_beat_this_reference.py` produces the reference outputs used by `test/beatthis.test.js`. Both expect a checkout of `CPJKU/beat_this` in `./repo` and the checkpoint `beat_this-small0.ckpt` next to them, with `torch`, `torchaudio`, `einops`, `rotary-embedding-torch`, `soxr`, `onnx` and `onnxruntime` installed.
+<!-- LICENSE -->
+## License
 
-## Tech
+Distributed under the MIT License. See `LICENSE` for more information.
 
-Vanilla JavaScript, the Web Audio API and Vite. Tests use Vitest. The only runtime dependency is ONNX Runtime Web, for the AI beat tracker.
+The Beat This! model weights are MIT licensed by the Institute of Computational Perception, JKU Linz. See `public/models/BEAT_THIS_LICENSE.txt`.
 
-- `src/audio/loop.js`: loop engine (centred seam, adaptive law, DJ bass swap, NCC)
-- `src/audio/dsp.js`: biquad and zero-phase filtering
-- `src/audio/bpm.js`: multi-band onset envelope and tempo estimation
-- `src/audio/beatgrid.js`: beat and bar grid fitting
-- `src/audio/loopfinder.js`: auto-find loop point
-- `src/audio/seam.js`: phase lock and seam placement under a hit
-- `src/audio/wav.js`, `export.js`: streaming 16-bit WAV export
-- `src/audio/player.js`: playback with analyser
-- `src/audio/recorder.js`, `pcm.js`: lossless tab capture (AudioWorklet), silence trimming
-- `src/audio/tempo.js`: tap tempo and moving bar 1
-- `src/ai/`: Beat This! in the browser (mel spectrogram, chunking, peak picking, grid fit, worker)
-- `src/selection.js`: snapping and nudge rules
-- `src/ui/`: waveform, scopes, crystal background, view rendering
-- `src/main.js`: app state and wiring
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+<!-- CONTACT -->
+## Contact
+
+Ap9091 - [@Ap9091](https://github.com/Ap9091)
+
+Project Link: [https://github.com/Ap9091/on-repeat](https://github.com/Ap9091/on-repeat)
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+<!-- ACKNOWLEDGMENTS -->
+## Acknowledgments
+
+* [Beat This! Accurate Beat Tracking Without DBN Postprocessing](https://arxiv.org/abs/2407.21658) by Francesco Foscarin, Jan Schlüter and Gerhard Widmer (ISMIR 2024)
+* [ONNX Runtime Web](https://onnxruntime.ai)
+* [Best-README-Template](https://github.com/othneildrew/Best-README-Template)
+* [Shields.io](https://shields.io)
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+<!-- MARKDOWN LINKS & IMAGES -->
+[stars-shield]: https://img.shields.io/github/stars/Ap9091/on-repeat.svg?style=for-the-badge
+[stars-url]: https://github.com/Ap9091/on-repeat/stargazers
+[forks-shield]: https://img.shields.io/github/forks/Ap9091/on-repeat.svg?style=for-the-badge
+[forks-url]: https://github.com/Ap9091/on-repeat/network/members
+[issues-shield]: https://img.shields.io/github/issues/Ap9091/on-repeat.svg?style=for-the-badge
+[issues-url]: https://github.com/Ap9091/on-repeat/issues
+[license-shield]: https://img.shields.io/github/license/Ap9091/on-repeat.svg?style=for-the-badge
+[license-url]: https://github.com/Ap9091/on-repeat/blob/main/LICENSE
+[product-screenshot]: docs/screenshot.jpg
+[JavaScript]: https://img.shields.io/badge/JavaScript-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black
+[JavaScript-url]: https://developer.mozilla.org/en-US/docs/Web/JavaScript
+[Vite.js]: https://img.shields.io/badge/Vite-646CFF?style=for-the-badge&logo=vite&logoColor=white
+[Vite-url]: https://vitejs.dev
+[ONNX]: https://img.shields.io/badge/ONNX_Runtime-005CED?style=for-the-badge&logo=onnx&logoColor=white
+[ONNX-url]: https://onnxruntime.ai
+[Vitest]: https://img.shields.io/badge/Vitest-6E9F18?style=for-the-badge&logo=vitest&logoColor=white
+[Vitest-url]: https://vitest.dev

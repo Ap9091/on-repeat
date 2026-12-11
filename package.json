@@ -1,7 +1,24 @@
 {
   "name": "on-repeat",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.4.0",
+  "description": "Loop the best part of any song, forever, without hearing the cut.",
+  "license": "MIT",
+  "author": "Ap9091",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Ap9091/on-repeat.git"
+  },
+  "keywords": [
+    "audio",
+    "loop",
+    "web-audio",
+    "beat-tracking",
+    "music",
+    "dj",
+    "onnx",
+    "webgpu"
+  ],
   "type": "module",
   "scripts": {
     "postinstall": "node scripts/copy-ort.mjs",
@@ -13,12 +30,12 @@
     "test": "vitest run",
     "coverage": "vitest run --coverage"
   },
+  "dependencies": {
+    "onnxruntime-web": "^1.31.1"
+  },
   "devDependencies": {
     "@vitest/coverage-v8": "^2.1.9",
     "vite": "^6.0.0",
     "vitest": "^2.1.8"
-  },
-  "dependencies": {
-    "onnxruntime-web": "^1.31.1"
   }
 }
