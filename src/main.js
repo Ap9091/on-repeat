@@ -5,6 +5,7 @@ import { estimateBpm } from './audio/bpm.js';
 import { detectBeatGrid } from './audio/beatgrid.js';
 import { autoLoopEnd } from './audio/loopfinder.js';
 import { startTabRecording, RecorderError } from './audio/recorder.js';
+import { tapTempo, shiftDownbeat } from './audio/tempo.js';
 import { snapSelection, nudgeStep } from './selection.js';
 import { createWaveform } from './ui/waveform.js';
 import { startSparkles } from './ui/sparkles.js';
@@ -15,6 +16,10 @@ import { formatTime, trackTitle } from './format.js';
 const MIN_GRID_CONFIDENCE = 0.3;
 const DEFAULT_PICK_SEC = 4;
 const BEATS_PER_BAR = 4;
+const TAP_RESET_MS = 2000;
+const TAP_SETTLE_MS = 600;
+const TAP_SEARCH_BPM = 3;
+const LEVEL_FLOOR_DB = -60;
 const $ = (id) => document.getElementById(id);
 
 let state = {
@@ -31,13 +36,18 @@ let state = {
   bpm: null,
   grid: null,
   auto: null, // { score, shiftMs } after an auto-find
+  gridManual: false, // true once the user fixed the tempo by hand
+  taps: [],
+  sourceNote: '',
 };
+let tapTimer = null;
 
 const player = createPlayer();
 const spectrum = createSpectrum($('spectrum'), () => player.analyser());
 
 /** The beat grid, if we trust it enough to snap to. */
-const usableGrid = () => (state.grid && state.grid.confidence >= MIN_GRID_CONFIDENCE ? state.grid : null);
+const usableGrid = () =>
+  state.grid && (state.gridManual || state.grid.confidence >= MIN_GRID_CONFIDENCE) ? state.grid : null;
 const snapOptions = () => ({ mode: state.snapMode, grid: usableGrid(), duration: state.buffer?.duration ?? 0 });
 
 const wave = createWaveform($('wave'), {
@@ -69,7 +79,7 @@ function mixToMono(buffer) {
   return Float32Array.from({ length: buffer.length }, (_, i) => channels.reduce((sum, ch) => sum + ch[i], 0) / channels.length);
 }
 
-async function loadFile(file) {
+async function loadFile(file, info = {}) {
   if (!file) return;
   if (file.type && !file.type.startsWith('audio/') && !file.type.startsWith('video/')) {
     showError('That file isn’t audio. Try an MP3, WAV or M4A.');
@@ -83,7 +93,8 @@ async function loadFile(file) {
     const bpm = estimateBpm(mono, buffer.sampleRate);
     const grid = detectBeatGrid(mono, buffer.sampleRate, bpm);
     wave.setBuffer(buffer);
-    setState({ buffer, mono, bpm, grid, title: trackTitle(file.name), selection: null, auto: null });
+    const sourceNote = info.trimmedSec > 0.05 ? `TRIMMED ${info.trimmedSec.toFixed(1)} s SILENCE` : '';
+    setState({ buffer, mono, bpm, grid, gridManual: false, taps: [], sourceNote, title: trackTitle(file.name), selection: null, auto: null });
   } catch (error) {
     console.error('Could not load audio', error);
     showError('Couldn’t read that song. Your browser may not support this format, so try an MP3.');
@@ -98,16 +109,16 @@ async function startRecording() {
   player.stop();
   try {
     const session = await startTabRecording({
-      onStop: (file) => {
+      onStop: (file, info) => {
         setState({ recording: null });
-        loadFile(file);
+        loadFile(file, info);
       },
       onError: (message) => {
         setState({ recording: null });
         showError(message);
       },
     });
-    setState({ recording: { stop: session.stop, startedAt: performance.now() } });
+    setState({ recording: { ...session, startedAt: performance.now() } });
   } catch (error) {
     if (!(error instanceof RecorderError)) console.error('Tab recording failed', error);
     showError(error instanceof RecorderError ? error.message : 'Couldn’t start recording.');
@@ -161,6 +172,40 @@ function autoFind() {
   if (player.mode() === 'loop') playLoop();
 }
 
+/* ---------- Tempo fixes ---------- */
+
+function refitGrid(bpm, span) {
+  const { buffer, mono } = state;
+  if (!buffer || !bpm) return;
+  const grid = detectBeatGrid(mono, buffer.sampleRate, bpm, { span });
+  setState({ bpm, grid, gridManual: true });
+  if (state.selection) applySelection(state.selection);
+}
+
+function tap() {
+  const now = performance.now();
+  const last = state.taps[state.taps.length - 1];
+  const taps = last && now - last < TAP_RESET_MS ? [...state.taps, now] : [now];
+  setState({ taps });
+  clearTimeout(tapTimer);
+  // Refit once tapping settles, so taps stay responsive on long songs.
+  tapTimer = setTimeout(() => {
+    const bpm = tapTempo(state.taps);
+    if (bpm) refitGrid(bpm, TAP_SEARCH_BPM);
+  }, TAP_SETTLE_MS);
+}
+
+function tempoFix(kind) {
+  const current = state.grid?.bpm ?? state.bpm;
+  if (kind === 'tap') tap();
+  else if (kind === 'half' && current) refitGrid(current / 2, 1);
+  else if (kind === 'double' && current) refitGrid(current * 2, 1);
+  else if (kind === 'shift' && state.grid) {
+    setState({ grid: shiftDownbeat(state.grid, 1), gridManual: true });
+    if (state.selection) applySelection(state.selection);
+  }
+}
+
 /* ---------- Playback ---------- */
 
 async function playSong(from = 0) {
@@ -188,6 +233,8 @@ function toggle(kind) {
 function tick() {
   if (state.recording) {
     $('recTime').textContent = formatTime((performance.now() - state.recording.startedAt) / 1000).replace(/\.\d+$/, '');
+    const db = 20 * Math.log10(Math.max(1e-6, state.recording.level()));
+    $('recLevel').style.width = `${Math.max(0, Math.min(100, (1 - db / LEVEL_FLOOR_DB) * 100))}%`;
   }
   spectrum(Boolean(player.mode()));
   const pos = player.position();
@@ -233,7 +280,7 @@ $('file').addEventListener('change', (e) => loadFile(e.target.files[0]));
 $('swap').addEventListener('click', () => {
   player.stop();
   wave.setBuffer(null);
-  setState({ buffer: null, mono: null, selection: null, grid: null, bpm: null, auto: null });
+  setState({ buffer: null, mono: null, selection: null, grid: null, bpm: null, auto: null, sourceNote: '' });
 });
 $('recordBtn').addEventListener('click', startRecording);
 $('recStop').addEventListener('click', () => state.recording?.stop());
@@ -263,9 +310,10 @@ $('autoFind').addEventListener('click', autoFind);
 $('export').addEventListener('click', exportLoop);
 
 document.addEventListener('click', (e) => {
-  const target = e.target.closest('[data-nudge], [data-min], [data-snap], [data-style]');
+  const target = e.target.closest('[data-nudge], [data-min], [data-snap], [data-style], [data-tempo]');
   if (!target || target.disabled) return;
-  const { nudge: edge, by, min, snap, style } = target.dataset;
+  const { nudge: edge, by, min, snap, style, tempo } = target.dataset;
+  if (tempo) tempoFix(tempo);
   if (edge) nudge(edge, Math.sign(Number(by)));
   if (min) setState({ minutes: Number(min) });
   if (snap) {
@@ -286,6 +334,7 @@ const KEYS = {
   KeyI: () => setEdgeAtPlayhead('start'),
   KeyO: () => setEdgeAtPlayhead('end'),
   KeyA: autoFind,
+  KeyT: tap,
 };
 document.addEventListener('keydown', (e) => {
   const action = KEYS[e.code];

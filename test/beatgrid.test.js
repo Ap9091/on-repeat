@@ -132,3 +132,11 @@ describe('downbeat at full sample rate', () => {
     expect(Math.min(barError, 1.2 - barError)).toBeLessThan(0.012);
   });
 });
+
+describe('detectBeatGrid with a rough tapped tempo', () => {
+  test('a wider search span recovers the exact tempo', async () => {
+    const { drumTrack } = await import('./fixtures.js');
+    const grid = detectBeatGrid(drumTrack({ bpm: 100 }), RATE, 102.6, { span: 3 });
+    expect(grid.bpm).toBeCloseTo(100, 0);
+  });
+});

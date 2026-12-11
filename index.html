@@ -56,7 +56,10 @@
           <span class="rec-dot live" aria-hidden="true"></span>
           <span class="rec-copy">
             <strong>Recording <span class="mono" id="recTime">0:00</span></strong>
-            <span>Play the part you want, then hit stop</span>
+            <span class="mono rec-format" id="recFormat"></span>
+            <span class="meter rec-meter" aria-hidden="true"><span class="meter-fill" id="recLevel"></span></span>
+            <span>Play the part you want (plus a little either side), then hit stop</span>
+            <span class="rec-warn" id="recWarn" hidden></span>
           </span>
           <button class="pill hot" id="recStop">Stop</button>
         </div>
@@ -92,6 +95,15 @@
               <button role="radio" data-snap="off">FREE</button>
               <button role="radio" data-snap="beat">BEAT</button>
               <button role="radio" data-snap="bar">BAR</button>
+            </div>
+          </div>
+          <div class="field">
+            <span class="cap mono">TEMPO FIX</span>
+            <div class="seg" aria-label="Fix the beat grid">
+              <button data-tempo="half" title="Half the tempo">÷2</button>
+              <button data-tempo="double" title="Double the tempo">×2</button>
+              <button data-tempo="tap" id="tapBtn" title="Tap along to the beat (T)">TAP</button>
+              <button data-tempo="shift" title="Move bar 1 to the next beat">ONE ▸</button>
             </div>
           </div>
           <button class="pill ice" id="autoFind" disabled>
@@ -146,7 +158,7 @@
             </svg>
             <span>Play on repeat</span>
           </button>
-          <span class="muted kbd mono">SPACE PLAY · I / O SET IN / OUT · A AUTO-FIND</span>
+          <span class="muted kbd mono">SPACE PLAY · I / O SET IN / OUT · A AUTO-FIND · T TAP</span>
         </div>
       </section>
 

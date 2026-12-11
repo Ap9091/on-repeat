@@ -117,6 +117,9 @@ button:disabled { opacity: 0.35; cursor: not-allowed; }
 .rec-copy { display: grid; gap: 2px; flex: 1 1 180px; }
 .rec-copy strong { font-size: 16px; }
 .rec-copy span { color: var(--mute); font-size: 13px; }
+.rec-copy .rec-format { color: var(--ice); font-size: 11px; letter-spacing: 0.06em; }
+.rec-meter { max-width: 320px; }
+.rec-copy .rec-warn { color: #ffb4a8; }
 
 /* 02 Select */
 .wave-wrap {

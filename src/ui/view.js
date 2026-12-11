@@ -7,6 +7,7 @@ import { seamMatch } from '../audio/loopfinder.js';
 import { clampHalf, seamCorrelation } from '../audio/loop.js';
 import { drawSeam } from './scopes.js';
 import { formatTime, formatBytes } from '../format.js';
+import { MIN_TAPS } from '../audio/tempo.js';
 
 const $ = (id) => document.getElementById(id);
 const GOOD_MATCH = 0.6;
@@ -38,6 +39,11 @@ function renderSource(state, mode) {
   $('dropZone').hidden = Boolean(buffer || recording);
   $('recordOption').hidden = Boolean(buffer || recording);
   $('recording').hidden = !recording;
+  if (recording) {
+    $('recFormat').textContent = recording.format.label;
+    $('recWarn').textContent = recording.format.warnings.join(' ');
+    $('recWarn').hidden = recording.format.warnings.length === 0;
+  }
   $('loaded').hidden = !buffer || Boolean(recording);
   $('stepPick').classList.toggle('locked', !buffer);
   ['stepTest', 'stepFade', 'stepExport'].forEach((id) => $(id).classList.toggle('locked', !selection));
@@ -48,7 +54,7 @@ function renderSource(state, mode) {
   if (!buffer) return;
   $('title').textContent = state.title;
   $('title').title = state.title;
-  $('meta').textContent = `FULL SONG ${formatTime(buffer.duration)}`;
+  $('meta').textContent = [`FULL SONG ${formatTime(buffer.duration)}`, state.sourceNote].filter(Boolean).join(' · ');
 }
 
 function renderMatch(state, toSamples) {
@@ -72,8 +78,16 @@ function renderSelect(state, grid, mode, toSamples) {
   const { selection } = state;
   const bpm = grid?.bpm ?? state.bpm;
   $('bpm').textContent = bpm ? `${bpm.toFixed(2)} BPM` : '— BPM';
-  $('gridLock').textContent = state.grid ? `GRID LOCK ${Math.round(state.grid.confidence * 100)}%` : 'NO GRID';
+  $('gridLock').textContent = !state.grid
+    ? 'NO GRID'
+    : state.gridManual
+      ? 'GRID SET BY YOU'
+      : `GRID LOCK ${Math.round(state.grid.confidence * 100)}%`;
   setChecked('[data-snap]', 'snap', state.snapMode);
+  const taps = state.taps.length;
+  $('tapBtn').textContent = taps > 0 && taps < MIN_TAPS ? `TAP ${taps}/${MIN_TAPS}` : 'TAP';
+  document.querySelector('[data-tempo="shift"]').disabled = !state.grid;
+  document.querySelectorAll('[data-tempo="half"], [data-tempo="double"]').forEach((b) => (b.disabled = !bpm));
   document.querySelectorAll('[data-snap="beat"], [data-snap="bar"]').forEach((b) => (b.disabled = !grid));
   $('hint').hidden = Boolean(selection);
 

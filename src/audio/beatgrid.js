@@ -67,10 +67,11 @@ function findDownbeat(env, period, phase) {
  * Fit a beat grid to a song.
  * @param {Float32Array} channel mono audio
  * @param {number} sampleRate
- * @param {number | null} bpmEstimate from estimateBpm
+ * @param {number | null} bpmEstimate from estimateBpm, or a tapped tempo
+ * @param {{ span?: number }} [options] how far (BPM) either side of the estimate to search
  * @returns {BeatGrid | null}
  */
-export function detectBeatGrid(channel, sampleRate, bpmEstimate) {
+export function detectBeatGrid(channel, sampleRate, bpmEstimate, { span = BPM_SPAN } = {}) {
   if (!bpmEstimate) return null;
   const { values, low, hopSec } = onsetEnvelope(channel, sampleRate, Infinity);
   const env = smooth(values);
@@ -78,9 +79,9 @@ export function detectBeatGrid(channel, sampleRate, bpmEstimate) {
   if (mean <= 0) return null;
 
   let best = null;
-  const candidates = Math.round((2 * BPM_SPAN) / BPM_STEP);
+  const candidates = Math.round((2 * span) / BPM_STEP);
   for (let i = 0; i <= candidates; i++) {
-    const bpm = bpmEstimate - BPM_SPAN + i * BPM_STEP;
+    const bpm = bpmEstimate - span + i * BPM_STEP;
     const period = 60 / bpm / hopSec;
     const { phase, score } = bestPhase(env, period, 0, period, 1);
     if (!best || score > best.score) best = { bpm, period, phase, score };
