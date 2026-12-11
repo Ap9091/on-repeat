@@ -4,6 +4,7 @@ import { renderLoopWav } from './audio/export.js';
 import { estimateBpm } from './audio/bpm.js';
 import { detectBeatGrid } from './audio/beatgrid.js';
 import { autoLoopEnd } from './audio/loopfinder.js';
+import { trackBeatsAI } from './ai/beatthis.js';
 import { startTabRecording, RecorderError } from './audio/recorder.js';
 import { tapTempo, shiftDownbeat } from './audio/tempo.js';
 import { snapSelection, nudgeStep } from './selection.js';
@@ -14,6 +15,7 @@ import { renderView } from './ui/view.js';
 import { formatTime, trackTitle } from './format.js';
 
 const MIN_GRID_CONFIDENCE = 0.3;
+const AI_MIN_CONFIDENCE = 0.5;
 const DEFAULT_PICK_SEC = 4;
 const BEATS_PER_BAR = 4;
 const TAP_RESET_MS = 2000;
@@ -39,8 +41,10 @@ let state = {
   gridManual: false, // true once the user fixed the tempo by hand
   taps: [],
   sourceNote: '',
+  ai: { status: 'idle' }, // AI beat tracker: idle | running | done | unsure | failed
 };
 let tapTimer = null;
+let loadToken = 0; // bumps on every new song, so stale AI results are ignored
 
 const player = createPlayer();
 const spectrum = createSpectrum($('spectrum'), () => player.analyser());
@@ -79,6 +83,30 @@ function mixToMono(buffer) {
   return Float32Array.from({ length: buffer.length }, (_, i) => channels.reduce((sum, ch) => sum + ch[i], 0) / channels.length);
 }
 
+/** Run the AI beat tracker in the background; adopt its grid if it is confident. */
+async function runAiBeats(mono, sampleRate, token) {
+  const isCurrent = () => token === loadToken;
+  setState({ ai: { status: 'running', progress: 0 } });
+  try {
+    const result = await trackBeatsAI(mono, sampleRate, ({ progress }) => {
+      if (isCurrent()) setState({ ai: { status: 'running', progress } });
+    });
+    if (!isCurrent()) return;
+    const confident = result.grid && result.grid.confidence >= AI_MIN_CONFIDENCE;
+    const ai = { status: confident ? 'done' : 'unsure', backend: result.backend, ms: result.ms };
+    if (!confident || state.gridManual) {
+      setState({ ai });
+      return;
+    }
+    setState({ ai, grid: result.grid, bpm: result.grid.bpm });
+    if (state.selection) applySelection(state.selection);
+  } catch (error) {
+    if (!isCurrent()) return;
+    console.error('AI beat tracking failed', error);
+    setState({ ai: { status: 'failed', message: error.message } });
+  }
+}
+
 async function loadFile(file, info = {}) {
   if (!file) return;
   if (file.type && !file.type.startsWith('audio/') && !file.type.startsWith('video/')) {
@@ -94,7 +122,9 @@ async function loadFile(file, info = {}) {
     const grid = detectBeatGrid(mono, buffer.sampleRate, bpm);
     wave.setBuffer(buffer);
     const sourceNote = info.trimmedSec > 0.05 ? `TRIMMED ${info.trimmedSec.toFixed(1)} s SILENCE` : '';
+    const token = ++loadToken;
     setState({ buffer, mono, bpm, grid, gridManual: false, taps: [], sourceNote, title: trackTitle(file.name), selection: null, auto: null });
+    runAiBeats(mono, buffer.sampleRate, token);
   } catch (error) {
     console.error('Could not load audio', error);
     showError('Couldn’t read that song. Your browser may not support this format, so try an MP3.');
@@ -278,9 +308,10 @@ function exportLoop() {
 
 $('file').addEventListener('change', (e) => loadFile(e.target.files[0]));
 $('swap').addEventListener('click', () => {
+  loadToken++;
   player.stop();
   wave.setBuffer(null);
-  setState({ buffer: null, mono: null, selection: null, grid: null, bpm: null, auto: null, sourceNote: '' });
+  setState({ buffer: null, mono: null, selection: null, grid: null, bpm: null, auto: null, sourceNote: '', ai: { status: 'idle' } });
 });
 $('recordBtn').addEventListener('click', startRecording);
 $('recStop').addEventListener('click', () => state.recording?.stop());

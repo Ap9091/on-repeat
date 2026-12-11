@@ -14,6 +14,7 @@ Everything runs in your browser. Songs are never uploaded anywhere.
 
 ## Under the hood
 
+- **AI beat tracking.** When a song loads, an instant DSP grid appears straight away. In the background, the **Beat This!** neural network (small model, 2.1M parameters, 10.5 MB) analyses the song in a Web Worker using ONNX Runtime Web: WebGPU when available, with a WebAssembly fallback. A 3-minute song takes about 4 s on WebGPU. The browser port reproduces the original exactly: log-mel spectrogram, 30 s chunking with border handling, and peak picking all match the official Python output in the tests. The AI's beats are then fitted to a steady grid with robust least squares. If the AI isn't sure, or fails, the instant grid stays.
 - **Lossless tab capture.** Echo cancellation, noise suppression and auto-gain are explicitly turned off (they smear drums and pump the level). Raw float samples come straight out of the stream through an AudioWorklet and are saved as WAV, with no Opus compression.
 - **Centred seam.** The loop is exactly `end − start` long, and the blend straddles the loop point: the song running past the end fades out while the song leading into the start fades in. Snap to bars and the loop stays perfectly in time.
 - **Adaptive crossfade law.** The gains satisfy `g_out² + g_in² + 2·r·g_out·g_in = 1`, where `r` is the measured correlation of the two sides. That gives equal power for unrelated audio and equal gain for identical audio, so there's no dip or bump at the seam.
@@ -46,6 +47,9 @@ npm test
 - Auto-find the perfect loop point
 - DJ bass-swap transition and adaptive crossfade
 
+### Phase 3: AI ✅
+- Beat This! AI beat and downbeat tracking in the browser
+
 ### Next
 - Zoom into the waveform for precise cuts
 - Render in a Web Worker with a progress bar
@@ -54,9 +58,18 @@ npm test
 - Spectrogram view and key detection
 - Save favourite loops in the browser
 
+## Credits
+
+- Beat tracking model: **Beat This!** by Francesco Foscarin, Jan Schlüter and Gerhard Widmer (Institute of Computational Perception, JKU Linz), from the ISMIR 2024 paper *"Beat This! Accurate Beat Tracking Without DBN Postprocessing"*. Code and weights are MIT-licensed: see `public/models/BEAT_THIS_LICENSE.txt` and https://github.com/CPJKU/beat_this.
+- Inference: [ONNX Runtime Web](https://onnxruntime.ai) (MIT).
+
+### Regenerating the model
+
+`tools/export_beat_this.py` exports the `small0` checkpoint to ONNX and checks it against PyTorch. `tools/make_beat_this_reference.py` produces the reference outputs used by `test/beatthis.test.js`. Both expect a checkout of `CPJKU/beat_this` in `./repo` and the checkpoint `beat_this-small0.ckpt` next to them, with `torch`, `torchaudio`, `einops`, `rotary-embedding-torch`, `soxr`, `onnx` and `onnxruntime` installed.
+
 ## Tech
 
-Vanilla JavaScript, the Web Audio API and Vite. Tests use Vitest. No dependencies at runtime.
+Vanilla JavaScript, the Web Audio API and Vite. Tests use Vitest. The only runtime dependency is ONNX Runtime Web, for the AI beat tracker.
 
 - `src/audio/loop.js`: loop engine (centred seam, adaptive law, DJ bass swap, NCC)
 - `src/audio/dsp.js`: biquad and zero-phase filtering
@@ -67,6 +80,7 @@ Vanilla JavaScript, the Web Audio API and Vite. Tests use Vitest. No dependencie
 - `src/audio/player.js`: playback with analyser
 - `src/audio/recorder.js`, `pcm.js`: lossless tab capture (AudioWorklet), silence trimming
 - `src/audio/tempo.js`: tap tempo and moving bar 1
+- `src/ai/`: Beat This! in the browser (mel spectrogram, chunking, peak picking, grid fit, worker)
 - `src/selection.js`: snapping and nudge rules
 - `src/ui/`: waveform, scopes, crystal background, view rendering
 - `src/main.js`: app state and wiring

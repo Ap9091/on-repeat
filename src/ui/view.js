@@ -21,6 +21,25 @@ const setChecked = (selector, key, value) =>
 
 const trimTime = (t) => formatTime(t).replace(/\.\d+$/, '');
 
+/** Where the grid came from and how sure we are, in one short readout. */
+function gridLabel({ grid, gridManual, ai }) {
+  if (gridManual) return 'GRID SET BY YOU';
+  if (ai.status === 'running') return `AI ANALYSING ${Math.round((ai.progress ?? 0) * 100)}%`;
+  if (!grid) return ai.status === 'failed' ? 'NO GRID · AI OFF' : 'NO GRID';
+  const lock = `LOCK ${Math.round(grid.confidence * 100)}%`;
+  if (grid.source === 'ai') return `AI GRID · ${lock}`;
+  if (ai.status === 'failed') return `GRID ${lock} · AI OFF`;
+  return `GRID ${lock}`;
+}
+
+function gridTitle({ ai }) {
+  if (ai.status === 'done' || ai.status === 'unsure') {
+    return `Beat This! AI (small model) on ${ai.backend.toUpperCase()} in ${(ai.ms / 1000).toFixed(1)} s${ai.status === 'unsure' ? ' — not sure enough, kept the instant grid' : ''}`;
+  }
+  if (ai.status === 'failed') return `AI beat tracker could not run: ${ai.message}`;
+  return '';
+}
+
 function techLine(buffer) {
   const khz = Math.round(buffer.sampleRate / 100) / 10;
   const ch = buffer.numberOfChannels === 1 ? 'MONO' : 'STEREO';
@@ -78,11 +97,9 @@ function renderSelect(state, grid, mode, toSamples) {
   const { selection } = state;
   const bpm = grid?.bpm ?? state.bpm;
   $('bpm').textContent = bpm ? `${bpm.toFixed(2)} BPM` : '— BPM';
-  $('gridLock').textContent = !state.grid
-    ? 'NO GRID'
-    : state.gridManual
-      ? 'GRID SET BY YOU'
-      : `GRID LOCK ${Math.round(state.grid.confidence * 100)}%`;
+  $('gridLock').textContent = gridLabel(state);
+  $('gridLock').title = gridTitle(state);
+  $('gridLock').classList.toggle('ai', state.grid?.source === 'ai' && !state.gridManual);
   setChecked('[data-snap]', 'snap', state.snapMode);
   const taps = state.taps.length;
   $('tapBtn').textContent = taps > 0 && taps < MIN_TAPS ? `TAP ${taps}/${MIN_TAPS}` : 'TAP';

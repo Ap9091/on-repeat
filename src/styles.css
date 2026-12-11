@@ -82,6 +82,7 @@ button:disabled { opacity: 0.35; cursor: not-allowed; }
 .step:not(.locked) .num { color: var(--accent); }
 .readout { color: var(--mute); font-size: 11px; letter-spacing: 0.06em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .readout b { color: var(--ink); font-weight: 500; }
+#gridLock.ai { color: var(--ice); text-shadow: 0 0 10px rgba(157, 220, 255, 0.45); }
 .muted { color: var(--mute); font-size: 13px; }
 .cap { display: block; color: var(--mute); font-size: 10px; letter-spacing: 0.1em; margin-bottom: 6px; }
 .cap b { color: var(--ink); font-weight: 500; }

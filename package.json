@@ -4,7 +4,10 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "postinstall": "node scripts/copy-ort.mjs",
+    "predev": "node scripts/copy-ort.mjs",
     "dev": "vite",
+    "prebuild": "node scripts/copy-ort.mjs",
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
@@ -14,5 +17,8 @@
     "@vitest/coverage-v8": "^2.1.9",
     "vite": "^6.0.0",
     "vitest": "^2.1.8"
+  },
+  "dependencies": {
+    "onnxruntime-web": "^1.31.1"
   }
 }

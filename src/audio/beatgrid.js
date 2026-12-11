@@ -99,6 +99,7 @@ export function detectBeatGrid(channel, sampleRate, bpmEstimate, { span = BPM_SP
     offset,
     barOffset,
     confidence: Math.max(0, Math.min(1, 1 - mean / refined.score)),
+    source: 'dsp',
   };
 }
 
