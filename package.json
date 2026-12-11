@@ -28,7 +28,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "coverage": "vitest run --coverage"
+    "coverage": "vitest run --coverage",
+    "bench": "node tools/benchmark.mjs"
   },
   "dependencies": {
     "onnxruntime-web": "^1.31.1"
