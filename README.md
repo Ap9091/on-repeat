@@ -72,7 +72,7 @@
 
 ## The Problem
 
-Some songs have one part you could listen to all day. For me it's the intro to Hoe Phase. There's no proper loop of it anywhere, and every "loop" I found online has the same problem: when it restarts you hear it. There's a gap, a click, a drum hit that comes in late, or the bass suddenly doubles up for a moment.
+Some songs have one part you could listen to all day. There's no proper loop of it anywhere, and every "loop" I found online has the same problem: when it restarts you hear it. There's a gap, a click, a drum hit that comes in late, or the bass suddenly doubles up for a moment.
 
 That happens because a good loop is harder than it looks:
 
